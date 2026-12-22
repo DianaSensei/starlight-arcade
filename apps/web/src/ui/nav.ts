@@ -50,8 +50,13 @@ export function activeLayer(ui: HTMLElement): HTMLElement | null {
   return shown('.pause') ?? shown('.sheet') ?? shown('.launcher') ?? shown('.lobby') ?? shown('.results');
 }
 
-/** Moves the focus one step in a direction among the buttons and fields of a layer. */
+/**
+ * Moves the focus one step in a direction among the buttons and fields of a layer. A part of the screen marked `data-nav`
+ * is asked first, with a `navmove` event: it may do something of its own with the key and cancel the move.
+ */
 export function moveFocus(layer: HTMLElement, dir: Dir): void {
+  const own = layer.querySelector('[data-nav]');
+  if (own && !own.dispatchEvent(new CustomEvent<Dir>('navmove', { detail: dir, cancelable: true }))) return;
   const items = [...layer.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(visible);
   if (items.length === 0) return;
   const cur = items.indexOf(document.activeElement as HTMLElement);

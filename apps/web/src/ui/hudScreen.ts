@@ -1,9 +1,10 @@
 import { gameInfo } from '../games';
+import { beanHex, TEAM_HEX } from '../palette';
 import type { HudState } from '../playable';
 import { clear, h, Keyed } from './dom';
 
 /** The mid-round events: icon, name, colour (kind = index, as EVENT_* in party-sim). */
-const EVENTS = [null, ['💨', 'Gió thổi', '#9fe8ff'], ['🌟', 'Sao vàng ×2', '#ffd34d'], ['🌋', 'Động đất', '#ff7a45']] as const;
+const EVENTS = [null, ['💨', 'Gió thổi', '#9fe8ff'], ['🌟', 'Sao vàng ×2', '#ffd34d'], ['🌋', 'Động đất', '#ff7a45'], ['🖌️', 'Cọ lớn', '#ff7ad9']] as const;
 
 /** The in-game screen: a top bar, the scoreboard, the shove bar and a hint. It never takes clicks except the menu button. */
 export class HudScreen {
@@ -88,10 +89,10 @@ export class HudScreen {
     this.topBar.append(h('span', { cls: 'pill' }, h('span', { text: def.icon }), h('b', { text: def.name })), ...(s.phase === 'playing' && s.title ? [h('span', { cls: 'pill pill--light', text: s.title })] : []));
     clear(this.board);
     if (s.board.length > 0 && s.phase === 'playing') {
-      this.board.append(h('div', { cls: 'panel__title', text: s.boardTitle }), ...s.board.map((r) => h('div', { cls: `row-score${r.mine ? ' me' : ''}${r.out ? ' out' : ''}` }, h('span', { text: r.name }), h('b', { text: r.value }))));
+      this.board.append(h('div', { cls: 'panel__title', text: s.boardTitle }), ...s.board.map((r) => h('div', { cls: `row-score${r.mine ? ' me' : ''}${r.out ? ' out' : ''}` }, h('span', { cls: 'row-score__name' }, r.color !== undefined || (r.team ?? -1) >= 0 ? h('i', { cls: 'row-score__dot', style: { background: TEAM_HEX[r.team ?? -1] ?? beanHex(r.color ?? 0) } }) : null, r.name), h('b', { text: r.value }))));
       this.board.style.display = '';
     } else this.board.style.display = 'none';
-    this.banner.textContent = s.phase === 'countdown' ? def.blurb : s.banner;
+    this.banner.textContent = s.banner;
     this.hint.textContent = `WASD / mũi tên: chạy  ·  Space: đẩy  ·  Shift: lao  ·  ${s.hint}`;
   }
 }

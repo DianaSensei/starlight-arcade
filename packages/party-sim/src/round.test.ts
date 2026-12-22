@@ -10,7 +10,8 @@ import {
   TILE_DWELL_TICKS,
   TILE_SHAKE_TICKS,
 } from './constants';
-import { aliveCount, bodyById, cloneRound, createRound, stepRound } from './round';
+import { aliveCount } from './ops';
+import { bodyById, cloneRound, createRound, stepRound } from './round';
 import type { Input, Round, RoundEvent } from './types';
 
 const NONE: Record<string, Input> = {};

@@ -90,7 +90,7 @@ export class HubScreen {
     const ready = h('button', { cls: `btn btn--big lobby__ready ${s.meReady ? 'btn--ghost' : 'btn--go'}`, text: s.readyLabel, disabled: !s.canReady, onclick: () => g.ready() });
     const start = h('div', { cls: 'lobby__start' }, status, ready, h('div', { cls: 'readybar' }, h('div', { cls: 'readybar__fill', style: { width: `${s.needCount > 0 ? Math.min(100, (s.readyCount / s.needCount) * 100) : 0}%` } })), h('div', { cls: 'start__count', text: waiting }));
 
-    this.el.append(this.backdrop.el, top, hero, start, lineup, hintBar([['← → ↑ ↓', 'Chọn'], ['Enter', 'Xác nhận'], ['1 2 3', 'Đổi trò (chủ phòng)']]));
+    this.el.append(this.backdrop.el, top, hero, start, lineup, hintBar([['← → ↑ ↓', 'Chọn'], ['Enter', 'Xác nhận'], [`1 – ${GAMES.length}`, 'Đổi trò (chủ phòng)']]));
     // The ready button has the focus, so Enter readies up.
     const buttons = [...this.el.querySelectorAll('button')];
     const back = was >= 0 ? buttons[was] : undefined;

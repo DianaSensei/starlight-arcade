@@ -7,7 +7,7 @@ const dir = import.meta.dirname;
 
 /**
  * Dev only: `?record=<game>` in the page films a few seconds of a game with computer players and posts the clip here, to
- * be shown on the game's card in the launcher. Only the three known names are accepted, at most 8 MB, into public/previews.
+ * be shown on the game's card in the launcher. Only the known names are accepted, at most 8 MB, into public/previews.
  */
 function previewSaver(): Plugin {
   return {
@@ -16,7 +16,7 @@ function previewSaver(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__preview', (req, res) => {
         const game = (req.url ?? '').replace(/^\//, '').replace(/\?.*$/, '');
-        if (req.method !== 'POST' || !/^(collapse|stars|sweep)$/.test(game)) {
+        if (req.method !== 'POST' || !/^(collapse|stars|bomb|soccer|sweep|paint)$/.test(game)) {
           res.statusCode = 400;
           return void res.end('bad request');
         }

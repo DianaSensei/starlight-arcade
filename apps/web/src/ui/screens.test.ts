@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GAMES } from '../games';
 import type { HubState, HudState, Playable, PlayerRow, ResultsState, Screen } from '../playable';
 import { HubScreen } from './hubScreen';
 import { HudScreen } from './hudScreen';
 import { showLauncher } from './launcher/shell';
 import type { LaunchChoice, PublicRoom } from './launcher/ctx';
 import { LauncherStore } from '../store';
-import { pickNext } from './nav';
+import { moveFocus, pickNext } from './nav';
 import { PauseMenu } from './pauseMenu';
 import { ResultsScreen } from './resultsScreen';
 import { UiRoot } from './root';
@@ -328,7 +329,7 @@ describe('launcher', () => {
 
   it('is a row of big tiles with the game in focus described under it', () => {
     const l = open({ name: 'An' });
-    expect(tiles(l.root).length).toBe(3);
+    expect(tiles(l.root).length).toBe(GAMES.length);
     expect(tiles(l.root).filter((t) => t.classList.contains('tile3--on')).length).toBe(1);
     for (const t of ['Số người', 'Một ván', 'Online', 'Với máy', 'Chơi']) expect(l.root.textContent).toContain(t);
     expect(l.root.querySelectorAll('.bp__mode').length).toBe(3); // one play button, one switch: no duplicate buttons
@@ -347,6 +348,34 @@ describe('launcher', () => {
     expect(other.classList.contains('tile3--on')).toBe(true);
     const on = [...l.root.querySelectorAll('.backdrop__layer--on')];
     expect(on.length).toBe(1);
+  });
+
+  it('a 3D look hides the tiles: left and right still go through all games, a portal picks its own, and that one starts', async () => {
+    const store = new LauncherStore(memory());
+    store.setLastGame('sweep');
+    const l = open({ name: 'An', store });
+    const strip = l.root.querySelector<HTMLElement>('.bp__strip')!;
+    strip.style.display = 'none';
+    const launcher = l.root.querySelector<HTMLElement>('.launcher')!;
+    (document.activeElement as HTMLElement | null)?.blur();
+    // In the order the portals stand, wherever it starts.
+    const seen = [title(l.root)];
+    for (let k = 1; k < GAMES.length; k++) {
+      moveFocus(launcher, 'right');
+      seen.push(title(l.root));
+    }
+    const from = GAMES.findIndex((g) => g.id === 'sweep');
+    expect(seen).toEqual(GAMES.map((_, k) => GAMES[(from + k) % GAMES.length].name));
+    moveFocus(launcher, 'left');
+    expect(title(l.root)).toBe(seen[seen.length - 2]);
+    expect(document.activeElement).toBe(l.root.querySelector('.bp__play'));
+    moveFocus(launcher, 'down');
+    expect(document.activeElement?.classList.contains('bp__mode--on')).toBe(true);
+    tiles(l.root).find((t) => t.title === 'Đá bóng đội')!.dispatchEvent(new Event('pick'));
+    expect(title(l.root)).toBe('Đá bóng đội');
+    l.root.querySelector<HTMLElement>('.bp__play')!.click();
+    await flush();
+    expect(l.result()).toMatchObject({ game: 'soccer' });
   });
 
   it('puts the last game played first', () => {

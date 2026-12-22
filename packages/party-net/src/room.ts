@@ -495,15 +495,15 @@ export class PartyRoom {
   private snapshotBase(): Extract<ServerMessage, { t: 'snap' }> {
     const r = this.round;
     const bodies: WireBody[] = r
-      ? r.bodies.map((b) => [b.id, mm(b.x), mm(b.y), mm(b.z), mm(b.vx), mm(b.vy), mm(b.vz), mm(b.facing), (b.alive ? 1 : 0) | (b.grounded ? 2 : 0), b.shoveCooldown, b.score, b.power, b.powerLeft, b.dashCooldown])
+      ? r.bodies.map((b) => [b.id, mm(b.x), mm(b.y), mm(b.z), mm(b.vx), mm(b.vy), mm(b.vz), mm(b.facing), (b.alive ? 1 : 0) | (b.grounded ? 2 : 0) | (b.carry ? 4 : 0) | (b.team < 0 ? 0 : b.team === 0 ? 8 : 24), b.shoveCooldown, b.score, b.power, b.powerLeft, b.dashCooldown])
       : [];
     const tiles: number[] = [];
-    if (r) for (const t of r.tiles) tiles.push((t.state === 'solid' ? 0 : t.state === 'shaking' ? 1 : 2) + 3 * t.kind, t.state === 'shaking' ? t.timer : t.state === 'solid' ? t.dwell : 0);
+    if (r) for (const t of r.tiles) tiles.push((t.state === 'solid' ? 0 : t.state === 'shaking' ? 1 : 2) + 3 * t.kind + 9 * (t.owner + 1), t.state === 'shaking' ? t.timer : t.state === 'solid' ? t.dwell : 0);
     const stars: number[] = [];
     if (r) for (const st of r.stars) stars.push(mm(st.x), mm(st.z));
     const items: number[] = [];
     if (r) for (const it of r.items) items.push(it.kind, mm(it.x), mm(it.z));
-    const msg: Extract<ServerMessage, { t: 'snap' }> = { t: 'snap', tick: this.tickNo, phase: this.phase, game: this.game, rt: r ? r.tick : 0, stars, items, rev: r ? [r.event.kind, r.event.left, r.event.dir] : [0, 0, 0], cup: [this.cupDone, this.cupTotal], map: r ? [LAYOUTS.indexOf(r.layout as Layout), FLOORS.indexOf(r.floor as Floor)] : [0, 0], left: this.left, ack: 0, roster: this.roster(), bodies, tiles, ev: this.pending };
+    const msg: Extract<ServerMessage, { t: 'snap' }> = { t: 'snap', tick: this.tickNo, phase: this.phase, game: this.game, rt: r ? r.tick : 0, stars, items, rev: r ? [r.event.kind, r.event.left, r.event.dir] : [0, 0, 0], bomb: r ? Math.max(0, r.bomb.fuse) : 0, ball: r?.match ? [mm(r.match.ball.x), mm(r.match.ball.z), mm(r.match.ball.vx), mm(r.match.ball.vz), r.match.last] : [], goals: r?.match ? [...r.match.goals] : [], cup: [this.cupDone, this.cupTotal], map: r ? [LAYOUTS.indexOf(r.layout as Layout), FLOORS.indexOf(r.floor as Floor)] : [0, 0], left: this.left, ack: 0, roster: this.roster(), bodies, tiles, ev: this.pending };
     if (this.phase === 'results') msg.place = this.placements;
     return msg;
   }

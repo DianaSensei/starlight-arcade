@@ -6,6 +6,7 @@ export class Sfx {
   enabled = true;
   private ctx: AudioContext | null = null;
   private lastTick = 0;
+  private lastPaint = 0;
 
   private audio(): AudioContext | null {
     if (!this.enabled || typeof AudioContext === 'undefined') return null;
@@ -67,15 +68,60 @@ export class Sfx {
     this.tone(990, 1480, 0.14, 0.06, 'triangle', 0.07);
   }
 
+  /** This player just painted a tile: a soft plop, a little higher the more tiles they have. */
+  paint(count: number): void {
+    const now = performance.now();
+    if (now - this.lastPaint < 90) return;
+    this.lastPaint = now;
+    const f = 330 + Math.min(30, count) * 14;
+    this.tone(f, f * 1.35, 0.07, 0.045, 'sine');
+  }
+
+  /** The bomb's tick: higher and louder when it is on this player. */
+  bombTick(mine: boolean): void {
+    this.tone(mine ? 1250 : 820, mine ? 1100 : 760, 0.05, mine ? 0.09 : 0.035, 'square');
+  }
+
+  /** The bomb changed hands: an alarm for whoever got it, a low blip for the others. */
+  bombPass(mine: boolean): void {
+    if (mine) [0, 0.1].forEach((d) => this.tone(880, 660, 0.09, 0.1, 'square', d));
+    else this.tone(420, 620, 0.08, 0.05, 'triangle');
+  }
+
+  /** It went off. */
+  boom(): void {
+    this.tone(160, 28, 0.7, 0.24, 'sawtooth');
+    this.tone(90, 30, 0.9, 0.22, 'triangle', 0.02);
+    this.tone(900, 80, 0.18, 0.08, 'square');
+  }
+
+  /** A football kicked: a dull thud with a snap on top. */
+  kick(mine: boolean): void {
+    this.tone(210, 70, 0.14, mine ? 0.16 : 0.08, 'sine');
+    this.tone(900, 300, 0.05, mine ? 0.06 : 0.03, 'square');
+  }
+
+  /** A goal: a fanfare, or a falling pair of notes when it is against this player's team. */
+  goal(ours: boolean): void {
+    if (ours) [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f * 1.01, 0.22, 0.09, 'square', i * 0.07));
+    else [440, 330].forEach((f, i) => this.tone(f, f * 0.94, 0.3, 0.08, 'triangle', i * 0.18));
+  }
+
+  /** The referee's whistle at a kick-off. */
+  whistle(): void {
+    this.tone(2300, 2360, 0.09, 0.05, 'square');
+    this.tone(2360, 2280, 0.24, 0.05, 'square', 0.12);
+  }
+
   /** Someone fell out of the round. */
   fall(mine: boolean): void {
     this.tone(520, 90, mine ? 0.7 : 0.4, mine ? 0.1 : 0.05, 'sine');
   }
 
-  /** A mid-round event starts (kind as EVENT_* in party-sim): a low rumble for the quake, a swell for the wind, a bright run for gold. */
+  /** A mid-round event starts (kind as EVENT_* in party-sim): a low rumble for the quake, a swell for the wind, a bright run for gold and the big brush. */
   eventStart(kind: number): void {
     if (kind === 3) this.tone(70, 40, 0.9, 0.12, 'sawtooth');
-    else if (kind === 2) [784, 988, 1319].forEach((f, i) => this.tone(f, f, 0.25, 0.07, 'sine', i * 0.08));
+    else if (kind === 2 || kind === 4) [784, 988, 1319].forEach((f, i) => this.tone(f, f, 0.25, 0.07, 'sine', i * 0.08));
     else this.tone(200, 500, 0.8, 0.05, 'sawtooth');
   }
 

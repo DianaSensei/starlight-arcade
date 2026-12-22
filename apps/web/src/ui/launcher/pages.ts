@@ -2,6 +2,7 @@ import { GAMES, type GameDef } from '../../games';
 import { BEAN_HEX } from '../../palette';
 import { ago, QUALITY_PIXEL_CAP, type Look, type Quality } from '../../store';
 import { h } from '../dom';
+import type { Dir } from '../nav';
 import type { LauncherCtx, PublicRoom } from './ctx';
 import { avatar, joinBox, keepTyping, sectionTitle } from './parts';
 
@@ -36,6 +37,8 @@ export function deckPage(ctx: LauncherCtx): HTMLElement {
       h('span', { cls: 'tile3__art', style: { background: def.cover } }, h('span', { cls: 'tile3__icon', text: def.icon }), video),
       h('span', { cls: 'tile3__name', text: def.name }));
     t.addEventListener('focus', () => select(i));
+    // Chosen from the 3D scene, where the tiles are not on screen and cannot take the focus.
+    t.addEventListener('pick', () => select(i));
     t.addEventListener('mouseenter', () => t.focus({ preventScroll: true }));
     return t;
   });
@@ -103,7 +106,24 @@ export function deckPage(ctx: LauncherCtx): HTMLElement {
     if (strip.isConnected) fillRooms();
   });
 
-  return h('div', { cls: 'bp' }, strip, h('div', { cls: 'bp__info' }, kicker, title, blurb, stats, roomsBox), actions);
+  const page = h('div', { cls: 'bp', data: { nav: 'deck' } }, strip, h('div', { cls: 'bp__info' }, kicker, title, blurb, stats, roomsBox), actions);
+  // The 3D looks hide the row of tiles: there left and right go through the games themselves, in the order the portals
+  // stand, and down leads from the play button to the switch next to it.
+  page.addEventListener('navmove', (e) => {
+    if (getComputedStyle(strip).display !== 'none') return;
+    const dir = (e as CustomEvent<Dir>).detail;
+    const at = document.activeElement;
+    const onMode = modeBtns.some((b) => b === at);
+    const onPage = at === primary || at === document.body || at === null;
+    if (dir === 'down' && onPage) (modeBtns.find((b) => b.classList.contains('bp__mode--on')) ?? modeBtns[0]).focus();
+    else if ((dir === 'left' || dir === 'right') && !onMode && onPage) {
+      const k = GAMES.indexOf(current()) + (dir === 'right' ? 1 : -1);
+      select(order.indexOf(GAMES[(k + GAMES.length) % GAMES.length]));
+      primary.focus({ preventScroll: true });
+    } else return;
+    e.preventDefault();
+  });
+  return page;
 }
 
 export function joinPage(ctx: LauncherCtx): HTMLElement {
@@ -144,7 +164,7 @@ export function settingsPage(ctx: LauncherCtx): HTMLElement {
       h('div', { cls: 'setting' }, h('div', {}, h('b', { text: 'Độ nét' }), h('div', { cls: 'muted', text: `Giới hạn tỉ lệ điểm ảnh ${QUALITY_PIXEL_CAP[s.quality]}×. Cố định, game không tự hạ.` })), h('div', { cls: 'segs' }, seg('low'), seg('normal'), seg('high'))),
       h('div', { cls: 'setting' }, h('div', {}, h('b', { text: 'Hiện fps và ping' }), h('div', { cls: 'muted', text: 'Ở góc trên khi đang chơi.' })), fps)),
     sectionTitle('Điều khiển'),
-    h('div', { cls: 'card' }, key('W A S D / ← ↑ ↓ →', 'Chạy'), key('Space', 'Đẩy'), key('Enter / R', 'Sẵn sàng, chơi lại'), key('1 2 3', 'Chọn trò trong phòng (chủ phòng)'), key('Esc', 'Menu tạm dừng')),
+    h('div', { cls: 'card' }, key('W A S D / ← ↑ ↓ →', 'Chạy'), key('Space', 'Đẩy, sút bóng'), key('Enter / R', 'Sẵn sàng, chơi lại'), key(`1 – ${GAMES.length}`, 'Chọn trò trong phòng (chủ phòng)'), key('Esc', 'Menu tạm dừng')),
   );
 }
 

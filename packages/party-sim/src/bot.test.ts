@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createBot, lineSafe, type Bot } from './bot';
+import { createBot, type Bot } from './bot';
+import { lineSafe } from './bots/floor';
 import { createRound, stepRound } from './round';
 import type { Input, Round, RoundEvent } from './types';
 

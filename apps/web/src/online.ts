@@ -1,6 +1,6 @@
-import { FLOOR_NAMES, FLOORS, LAYOUT_NAMES, LAYOUTS, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, STARS_ROUND_TICKS, TICK_HZ, type GameId, type Input, type Item, type RoundEvent, type Star, type Tile } from '@starlight/party-sim';
+import { type Ball, FLOOR_NAMES, FLOORS, LAYOUT_NAMES, LAYOUTS, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, clockTicks, TICK_HZ, type GameId, type Input, type Item, type RoundEvent, type Star, type Tile } from '@starlight/party-sim';
 import type { PartyClient, RenderState } from '@starlight/party-net';
-import { gameInfo, resultRows, resultTitle, type PlayerView, type RoundView } from './games';
+import { gameInfo, GoalMemory, resultRows, resultTitle, type PlayerView, type RoundView } from './games';
 import type { DrawBody, HubState, HudState, LiveEvent, Playable, PlayerRow, ResultsState, Screen } from './playable';
 
 export interface OnlineOptions {
@@ -22,6 +22,7 @@ export class OnlineGame implements Playable {
   private ids = '';
   private phase: RenderState['phase'] = 'lobby';
   private notices: string[] = [];
+  private readonly goals = new GoalMemory();
   private known = new Map<string, string>();
   private knownGame: GameId | null = null;
   private knownStatus: RenderState['status'] = 'connecting';
@@ -47,6 +48,14 @@ export class OnlineGame implements Playable {
 
   get event(): LiveEvent {
     return this.state.event;
+  }
+
+  get bombLeft(): number {
+    return this.state.bombLeft;
+  }
+
+  get ball(): Ball | null {
+    return this.state.ball;
   }
 
   get items(): readonly Item[] {
@@ -105,7 +114,9 @@ export class OnlineGame implements Playable {
   }
 
   takeEvents(): RoundEvent[] {
-    return this.client.takeEvents();
+    const events = this.client.takeEvents();
+    this.goals.note(events, this.state.roundTick / TICK_HZ);
+    return events;
   }
 
   takeNotices(): string[] {
@@ -142,13 +153,16 @@ export class OnlineGame implements Playable {
 
   private roundView(): RoundView {
     const s = this.state;
-    const stars = s.game === 'stars';
-    const players: PlayerView[] = s.bodies.map((b) => ({ id: b.id, name: b.name, alive: b.alive, score: b.score, mine: b.mine, color: b.color }));
+    const clock = clockTicks(s.game);
+    const players: PlayerView[] = s.bodies.map((b) => ({ id: b.id, name: b.name, alive: b.alive, score: b.score, mine: b.mine, color: b.color, carry: b.carry, team: b.team }));
     return {
       phase: s.phase === 'results' ? 'over' : s.phase === 'countdown' ? 'countdown' : 'playing',
       players,
       roundSec: s.phase === 'playing' ? s.roundTick / TICK_HZ : null,
-      timeLeftSec: stars && s.phase === 'playing' ? Math.max(0, (STARS_ROUND_TICKS - s.roundTick) / TICK_HZ) : null,
+      timeLeftSec: clock !== null && s.phase === 'playing' ? Math.max(0, (clock - s.roundTick) / TICK_HZ) : null,
+      bombSec: s.bombLeft > 0 ? s.bombLeft / TICK_HZ : null,
+      goals: s.game === 'soccer' ? s.goals : null,
+      goal: this.goals.view(s.roundTick / TICK_HZ, (id) => players.find((p) => p.id === id)?.name ?? ''),
       placements: s.placements,
       spectator: s.spectator,
     };
@@ -203,7 +217,7 @@ export class OnlineGame implements Playable {
       title: def.top(v),
       boardTitle: def.boardTitle,
       board: def.board(v),
-      banner: def.banner(v),
+      banner: s.phase === 'countdown' ? def.intro?.(v) || def.blurb : def.banner(v),
       shoveReady: me ? 1 - me.shoveCooldown / SHOVE_COOLDOWN_TICKS : 1,
       dashReady: me ? 1 - me.dashCooldown / DASH_COOLDOWN_TICKS : 1,
       event: { kind: s.event.kind, frac: s.event.left / EVENT_DURATION_TICKS, dir: s.event.dir },

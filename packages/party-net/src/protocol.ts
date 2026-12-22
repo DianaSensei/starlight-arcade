@@ -9,7 +9,7 @@
 import { GAME_IDS, type GameId, type Placement, type RoundEvent } from '@starlight/party-sim';
 
 /** Bumped on any incompatible change. A server refuses a client with a different number. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 9;
 /** Longest raw client message the server will parse, in UTF-16 units. */
 export const MAX_CLIENT_MESSAGE_CHARS = 1024;
 /** The server sends a snapshot every this many ticks. */
@@ -80,7 +80,8 @@ export const CUP_ROUNDS: readonly number[] = [0, 3, 5];
 
 /**
  * A body on the wire. Positions and velocities are rounded to the millimetre.
- * Layout: [id, x, y, z, vx, vy, vz, facing, flags, shoveCooldown, score, power, powerLeft, dashCooldown] with flags bit 0 = alive, bit 1 = grounded.
+ * Layout: [id, x, y, z, vx, vy, vz, facing, flags, shoveCooldown, score, power, powerLeft, dashCooldown] with flags bit 0 = alive, bit 1 = grounded, bit 2 = holds the bomb,
+ * bit 3 = plays in a team, bit 4 = which one.
  */
 export type WireBody = [string, number, number, number, number, number, number, number, number, number, number, number, number, number];
 
@@ -100,6 +101,12 @@ export type ServerMessage =
       items: number[];
       /** The event going on: [kind, ticks left, wind direction]; kind 0 is none. */
       rev: number[];
+      /** The bomb game: ticks until the bomb goes off, 0 while there is none (who holds it is in the body's flags). */
+      bomb: number;
+      /** The football game: the ball as [x, z, vx, vz, who touched it last (place in `bodies`, -1 nobody)]; empty in every other game. */
+      ball: number[];
+      /** The football game: goals of team 0 and team 1; empty in every other game. */
+      goals: number[];
       /** The cup: [rounds played, rounds in all]; the second is 0 when there is no cup. */
       cup: number[];
       /** The map of the round: [layout, floor] as positions in LAYOUTS and FLOORS (0, 0 when there is no round). */
@@ -110,7 +117,7 @@ export type ServerMessage =
       ack: number;
       roster: RosterEntry[];
       bodies: WireBody[];
-      /** Flat pairs, one per tile in the arena's order: state (0 solid, 1 shaking, 2 gone) plus 3 times the tile kind, then timer (shaking) or dwell (solid). */
+      /** Flat pairs, one per tile in the arena's order: state (0 solid, 1 shaking, 2 gone) plus 3 times the tile kind plus 9 times (owner + 1), then timer (shaking) or dwell (solid). */
       tiles: number[];
       /** What happened since the previous snapshot. */
       ev: RoundEvent[];
@@ -192,6 +199,9 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       if (!isNum(m.tick) || typeof m.phase !== 'string' || !PHASES.includes(m.phase) || !isNum(m.left) || !isNum(m.ack)) return null;
       if (!Array.isArray(m.roster) || !Array.isArray(m.bodies) || !Array.isArray(m.tiles) || !Array.isArray(m.ev)) return null;
       if (typeof m.game !== 'string' || !(GAME_IDS as readonly string[]).includes(m.game) || !isNum(m.rt) || !Array.isArray(m.stars) || m.stars.length % 2 !== 0 || !m.stars.every(isNum)) return null;
+      if (!isNum(m.bomb)) return null;
+      if (!Array.isArray(m.ball) || (m.ball.length !== 0 && m.ball.length !== 5) || !m.ball.every(isNum)) return null;
+      if (!Array.isArray(m.goals) || (m.goals.length !== 0 && m.goals.length !== 2) || !m.goals.every(isNum)) return null;
       if (!Array.isArray(m.rev) || m.rev.length !== 3 || !m.rev.every(isNum)) return null;
       if (!Array.isArray(m.cup) || m.cup.length !== 2 || !m.cup.every(isNum)) return null;
       if (!Array.isArray(m.map) || m.map.length !== 2 || !m.map.every(isNum)) return null;

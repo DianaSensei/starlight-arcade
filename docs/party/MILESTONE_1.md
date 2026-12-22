@@ -331,3 +331,13 @@ The host of a lobby can set a cup of 3 or 5 rounds (`{t:'cup', rounds}`; only be
 ## Sounds
 
 `Sfx` has game sounds made on the spot (shove, dash, pickup, fall, event start); `View.onGameEvent` hands each round event to `main`, with whether it is about the local player.
+
+## Three more games (protocol v9)
+
+Bom nóng (`bomb`), Đá bóng đội (`soccer`) and Chiếm ô (`paint`). What was built and measured: `docs/changelog/three-new-games.md`.
+
+- **Rules per game**: `stepRound` runs what all games share and calls the hooks of `RULES[game]` (`party-sim/src/rules/`, contract in `rules/types.ts`). A new game is one rule file, one bot file (`bots/`), an entry in `GAME_IDS` and one in `GAMES` (web).
+- **Order** in a cup and on screen: collapse, stars, bomb, soccer, sweep, paint. Two games of the same kind never follow each other and a cup of 5 never repeats one.
+- **Wire**: body flags bit 2 holds the bomb, bits 3 and 4 the team; tile code `state + 3 * kind + 9 * (owner + 1)`; snapshot fields `bomb` (ticks left), `ball` (`[x, z, vx, vz, last toucher]`) and `goals`.
+- **Ball prediction**: the client replays its unused inputs on the ball too (`ball.ts` is shared with the server), so an own kick answers at once. The ball is drawn in the present when the own bean touched it last or is near, and in the past with the other beans otherwise.
+- **Home screen**: in the 3D looks the row of tiles is hidden, so it could not take the focus and every portal started the last game played. Portals and the left/right keys now choose the game themselves.

@@ -18,7 +18,7 @@ export class Keyboard {
   private dashPending = false;
   /** Called when R or Enter is pressed. */
   onRestart: () => void = () => {};
-  /** Called when 1, 2 or 3 is pressed (index 0..2): choosing a game. */
+  /** Called when a digit is pressed (index from 0): choosing a game. */
   onDigit: (index: number) => void = () => {};
   /** Called when Esc is pressed. */
   onEscape: () => void = () => {};

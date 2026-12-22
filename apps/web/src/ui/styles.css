@@ -89,6 +89,7 @@
 .hud__net { position: absolute; top: 14px; left: 62px; font-size: 12px; opacity: 0.85; }
 .hud__board { position: absolute; top: 14px; right: 14px; min-width: 170px; text-shadow: none; color: var(--ink); padding: 12px 14px; }
 .row-score { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; font-weight: 600; }
+.row-score__dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
 .row-score.me { color: var(--accent); }
 .row-score.out { opacity: 0.45; text-decoration: line-through; }
 .hud__banner { position: absolute; top: 25%; width: 100%; text-align: center; font-size: 26px; font-weight: 800; }

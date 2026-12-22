@@ -1,7 +1,13 @@
 export * from './arena';
+export * from './ball';
 export * from './body';
 export * from './bot';
+export { lineSafe } from './bots/floor';
 export * from './constants';
+export { aliveCount } from './ops';
 export * from './rng';
 export * from './round';
+export { clockTicks } from './rules';
+export { bombHolder, fuseTicks } from './rules/bomb';
+export { sweepBars } from './rules/sweep';
 export * from './types';

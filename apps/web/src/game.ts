@@ -1,7 +1,7 @@
-import { FLOOR_NAMES, LAYOUT_NAMES, type Floor, type Layout, pickFloor, pickLayout, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, createBot, createRound, DT, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, STARS_ROUND_TICKS, stepRound, wrapAngle, type Bot, type GameId, type Input, type Round, type RoundEvent } from '@starlight/party-sim';
+import { type Ball, FLOOR_NAMES, LAYOUT_NAMES, type Floor, type Layout, pickFloor, pickLayout, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, createBot, createRound, DT, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, clockTicks, stepRound, wrapAngle, type Bot, type GameId, type Input, type Round, type RoundEvent } from '@starlight/party-sim';
 import { FixedStep } from './fixedStep';
 import { BEAN_HEX } from './palette';
-import { gameInfo, resultRows, resultTitle, type PlayerView, type RoundView } from './games';
+import { gameInfo, GoalMemory, resultRows, resultTitle, type PlayerView, type RoundView } from './games';
 import type { DrawBody, HubState, HudState, Playable, PlayerRow, ResultsState, Screen } from './playable';
 
 export type GamePhase = 'lobby' | 'countdown' | 'playing' | 'over';
@@ -30,6 +30,8 @@ export class LocalGame implements Playable {
   /** Bodies at the start of the latest tick. */
   prev: Pose[];
   private events: RoundEvent[] = [];
+  private prevBall: Ball | null = null;
+  private readonly goals = new GoalMemory();
   private readonly clock = new FixedStep(DT);
 
   readonly ids: readonly string[];
@@ -78,6 +80,7 @@ export class LocalGame implements Playable {
     this.phase = 'countdown';
     this.countdown = COUNTDOWN_SECONDS;
     this.events = [];
+    this.prevBall = null;
     this.clock.reset();
     this.generation++;
   }
@@ -96,9 +99,12 @@ export class LocalGame implements Playable {
     const ticks = this.clock.advance(frameSec);
     for (let t = 0; t < ticks; t++) {
       this.prev = posesOf(this.round);
+      this.prevBall = this.round.match && { ...this.round.match.ball };
       const inputs: Record<string, Partial<Input>> = { [this.you]: read() };
       for (const [id, bot] of this.bots) inputs[id] = bot.think(this.round);
-      this.events.push(...stepRound(this.round, inputs));
+      const now = stepRound(this.round, inputs);
+      this.events.push(...now);
+      this.goals.note(now, this.round.tick * DT);
       if (this.round.phase === 'over') {
         this.phase = 'over';
         break;
@@ -134,6 +140,8 @@ export class LocalGame implements Playable {
         power: b.power,
         powerLeft: b.powerLeft,
         dashCooldown: b.dashCooldown,
+        carry: b.carry,
+        team: b.team,
       };
     });
   }
@@ -144,6 +152,18 @@ export class LocalGame implements Playable {
 
   get event(): Round['event'] {
     return this.round.event;
+  }
+
+  get bombLeft(): number {
+    return Math.max(0, this.round.bomb.fuse);
+  }
+
+  get ball(): Ball | null {
+    const b = this.phase === 'lobby' ? null : (this.round.match?.ball ?? null);
+    if (!b) return null;
+    const p = this.prevBall ?? b;
+    const a = this.alpha;
+    return { ...b, x: p.x + (b.x - p.x) * a, z: p.z + (b.z - p.z) * a };
   }
 
   get items(): Round['items'] {
@@ -194,12 +214,16 @@ export class LocalGame implements Playable {
 
   private roundView(): RoundView {
     const r = this.round;
-    const players: PlayerView[] = r.bodies.map((b) => ({ id: b.id, name: b.id === this.you ? this.myName : b.id.replace('bot', 'Bot '), alive: b.alive, score: b.score, mine: b.id === this.you, color: this.colors.get(b.id) ?? 0 }));
+    const players: PlayerView[] = r.bodies.map((b) => ({ id: b.id, name: b.id === this.you ? this.myName : b.id.replace('bot', 'Bot '), alive: b.alive, score: b.score, mine: b.id === this.you, color: this.colors.get(b.id) ?? 0, carry: b.carry, team: b.team }));
+    const clock = clockTicks(this.game);
     return {
       phase: this.phase === 'lobby' ? 'countdown' : this.phase === 'over' ? 'over' : this.phase,
       players,
       roundSec: r.tick * DT,
-      timeLeftSec: this.game === 'stars' ? Math.max(0, (STARS_ROUND_TICKS - r.tick) * DT) : null,
+      timeLeftSec: clock !== null ? Math.max(0, (clock - r.tick) * DT) : null,
+      bombSec: r.bomb.fuse > 0 ? r.bomb.fuse * DT : null,
+      goals: r.match?.goals ?? null,
+      goal: this.goals.view(r.tick * DT, (id) => players.find((p) => p.id === id)?.name ?? ''),
       placements: r.placements,
       spectator: false,
     };
@@ -248,7 +272,7 @@ export class LocalGame implements Playable {
       title: def.top(v),
       boardTitle: def.boardTitle,
       board: def.board(v),
-      banner: def.banner(v),
+      banner: this.phase === 'countdown' ? def.intro?.(v) || def.blurb : def.banner(v),
       shoveReady: me ? 1 - me.shoveCooldown / SHOVE_COOLDOWN_TICKS : 1,
       dashReady: me ? 1 - me.dashCooldown / DASH_COOLDOWN_TICKS : 1,
       event: { kind: this.round.event.kind, frac: this.round.event.left / EVENT_DURATION_TICKS, dir: this.round.event.dir },

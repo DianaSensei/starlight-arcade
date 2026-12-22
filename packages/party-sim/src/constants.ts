@@ -114,6 +114,61 @@ export const SWEEP_FORCE_INTERVAL_TICKS = secondsToTicks(1.5);
 /** The round ends by itself after this many ticks. */
 export const SWEEP_ROUND_LIMIT_TICKS = secondsToTicks(90);
 
+// Bomb game ("Bom nóng")
+/** Time to spread out before the first bomb is handed out... */
+export const BOMB_FIRST_TICKS = secondsToTicks(2);
+/** ...and between an explosion and the next bomb. */
+export const BOMB_GAP_TICKS = secondsToTicks(1.5);
+/** The first fuse is this long, each one after it is BOMB_FUSE_STEP_TICKS shorter, down to BOMB_FUSE_MIN_TICKS. */
+export const BOMB_FUSE_TICKS = secondsToTicks(10);
+export const BOMB_FUSE_STEP_TICKS = secondsToTicks(1);
+export const BOMB_FUSE_MIN_TICKS = secondsToTicks(6);
+/** Whoever has just been given the bomb must hold it this long before passing it on. */
+export const BOMB_LOCK_TICKS = secondsToTicks(0.6);
+/** The holder runs faster, or it could never catch anyone. */
+export const BOMB_SPEED_FACTOR = 1.12;
+/** Shoves are weaker here: the bomb is what puts people out, not a shove near the rim. */
+export const BOMB_SHOVE_FACTOR = 0.55;
+/** Bodies within this distance of the explosion are thrown, m... */
+export const BOMB_BLAST_RADIUS = 3;
+/** ...at this speed right next to it, falling to half at the edge, m/s. */
+export const BOMB_BLAST_SPEED = 13;
+export const BOMB_ROUND_LIMIT_TICKS = secondsToTicks(120);
+
+// Paint game ("Chiếm ô")
+export const PAINT_ROUND_TICKS = secondsToTicks(60);
+
+// Football game ("Đá bóng đội"). The pitch is the 7x7 middle of the arena, with a goal 3 tiles wide at each end of x.
+/** The goal lines are at x = ±PITCH_HALF, the side lines at z = ±PITCH_HALF, m. */
+export const PITCH_HALF = 7;
+/** Half the width of a goal, m. */
+export const GOAL_HALF = 3;
+/** The back of the net, m from the middle. */
+export const NET_X = 9;
+export const BALL_RADIUS = 0.75;
+/** Rolling slows the ball by this much, m/s², and by this share of its speed each second. */
+export const BALL_FRICTION = 1.4;
+export const BALL_DRAG = 0.45;
+export const BALL_MAX_SPEED = 17;
+/** What is left of the speed after a bounce off the boards. */
+export const BALL_WALL_BOUNCE = 0.72;
+/** Running into the ball sends it on this much faster than the runner (0: just carried along). */
+export const BALL_TOUCH_BOUNCE = 0.3;
+/** Centre-to-centre reach of a kick (the shove key), m, and the speed it gives, m/s. */
+export const KICK_RANGE = 2.05;
+export const KICK_SPEED = 12.5;
+/** A mighty kick, against KICK_SPEED. */
+export const KICK_MIGHTY_FACTOR = 1.35;
+/** Goals that win at once. */
+export const SOCCER_GOALS_TO_WIN = 3;
+/** The match clock. A draw then goes on to a golden goal, at the longest until SOCCER_LIMIT_TICKS. */
+export const SOCCER_CLOCK_TICKS = secondsToTicks(90);
+export const SOCCER_LIMIT_TICKS = secondsToTicks(120);
+/** From a goal to the next kick-off. */
+export const SOCCER_KICKOFF_TICKS = secondsToTicks(1.5);
+/** A ball lying still this long against the boards is rolled back toward the middle. */
+export const BALL_STUCK_TICKS = secondsToTicks(4);
+
 // --- Power-ups ---
 
 /** First one after this long, then one this often while fewer than ITEM_MAX lie about. */

@@ -2,7 +2,7 @@
 
 Small online mini-games for friends: join a room by code, pick a game, play with bean characters. Babylon.js web client and a WebSocket server in one repo.
 
-Games: **Sàn sụp** (floor collapse), **Tranh sao** (star grab), **Thanh quét** (sweeper). Design and decisions: `docs/party/MILESTONE_1.md`.
+Games: **Sàn sụp** (floor collapse), **Tranh sao** (star grab), **Bom nóng** (hot bomb), **Đá bóng đội** (team football), **Thanh quét** (sweeper), **Chiếm ô** (tile painting). Design and decisions: `docs/party/MILESTONE_1.md`.
 
 ## Layout
 
@@ -10,7 +10,7 @@ Games: **Sàn sụp** (floor collapse), **Tranh sao** (star grab), **Thanh quét
 | --- | --- |
 | `apps/web` | The browser game: menu, lobby, view, HUD |
 | `apps/server` | Online host: one `PartyRoom` per room code at `/party/<CODE>`, tick clock, origin allow-list, connection and room caps, heartbeat |
-| `packages/party-sim` | Deterministic simulation: arena, beans, shove, the three games, bots. Pure TypeScript, no DOM |
+| `packages/party-sim` | Deterministic simulation: arena, beans, shove, one rule file per game (`rules/`), bots (`bots/`). Pure TypeScript, no DOM |
 | `packages/party-net` | Wire protocol, `PartyRoom` (server side), `PartyClient` (prediction, interpolation), network simulator and its tests |
 | `packages/render-babylon` | Babylon engine setup (`engine.ts`: WebGL2, WebGPU on request) |
 | `tools` | Shared Vite aliases and the conventions test |

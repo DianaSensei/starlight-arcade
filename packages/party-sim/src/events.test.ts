@@ -156,7 +156,9 @@ describe('layouts', () => {
   it('keep the sweeper on the classic island, and vary for the others', () => {
     expect(pickLayout('sweep', 123456)).toBe('classic');
     const seen = new Set(Array.from({ length: 60 }, (_, k) => pickLayout('collapse', k * 977)));
-    expect(seen.size).toBe(LAYOUTS.length);
+    expect(seen.size).toBe(LAYOUTS.length - 1); // all but the football pitch
+    expect(seen.has('pitch')).toBe(false);
+    expect(pickLayout('soccer', 123456)).toBe('pitch');
   });
 
   it('collapse and stars rounds on every layout end, and stars still spawn on floor', () => {
