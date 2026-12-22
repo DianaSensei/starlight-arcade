@@ -1,8 +1,8 @@
 # Party game: thiết kế Mốc 1 (2026-12-19)
 
-> Từ 2026-12-22, client và server nằm chung trong repo `starlight-arcade` (`apps/web`, `apps/server`). Những đoạn bên dưới nói về `starlight-world`, `starlight-game-server`, submodule hay bump là lịch sử, không còn áp dụng.
+> Tài liệu thiết kế ban đầu kèm nhật ký cập nhật theo thời gian. Cấu trúc và cách chạy hiện tại xem `README.md`.
 
-Trạng thái: **bản đề xuất chờ duyệt**. Mọi con số trong tài liệu là giá trị khởi đầu để thử, chỉnh sau khi chơi thật. Nhánh làm việc: `party-game`. Bản MMO cũ nằm ở nhánh `archive/mmo-rpg` của cả hai repo.
+Trạng thái: **bản đề xuất chờ duyệt**. Mọi con số trong tài liệu là giá trị khởi đầu để thử, chỉnh sau khi chơi thật.
 
 ## 1. Mục tiêu và câu hỏi kiểm tra
 
@@ -56,21 +56,13 @@ Phần quyết định cảm giác, nên tách thành hàm thuần `stepBody` d�
 
 ## 5. Kiến trúc
 
-Làm package mới, không sửa chồng lên code RPG. Code RPG nằm yên cho tới khi bản mới chạy được, rồi dọn trên `party-game`.
-
-### starlight-world (monorepo)
 | Thư mục | Vai trò |
 |---|---|
 | `packages/party-sim` | Luật game thuần TypeScript: `stepBody`, va chạm, đòn đẩy, sụp ô, thắng thua, bộ sinh ngẫu nhiên có hạt giống. Không DOM, không socket, không `Date`, không `Math.random`. Dùng chung cho cả máy khách và máy chủ. |
-| `packages/party-net` | Giao thức và hàm phân tích tin nhắn, kiểu như `net-protocol` hiện có nhưng cho thời gian thực. Cổng duy nhất để nhận tin từ máy khách (`parseClientMessage`). |
-| `apps/web` | Máy khách: Babylon dựng cảnh, nhập phím, dự đoán, nội suy, HUD, sảnh chờ. Dùng lại `render-babylon` (engine, stage, clips nếu cần). |
-
-### starlight-game-server
-| Thư mục | Vai trò |
-|---|---|
-| `packages/party-server` | `PartyRoom`: vòng tick, nhận input, chạy `party-sim`, phát snapshot. Dùng lại vỏ WebSocket, mã phòng, reconnect và bot của `server-core` và `apps/server` nếu phù hợp. |
-
-Máy chủ lấy `party-sim` và `party-net` qua submodule `vendor/starlight-world` như hiện nay, nên mỗi lần đổi luật trong world phải đẩy PR world, bump submodule, rồi mới chạy máy chủ. Quy trình này giữ nguyên.
+| `packages/party-net` | Giao thức, `PartyRoom`, `PartyClient`, bộ mô phỏng mạng. Cổng duy nhất để nhận tin từ máy khách là `parseClientMessage`. |
+| `packages/render-babylon` | Khởi tạo engine Babylon. |
+| `apps/web` | Máy khách: Babylon dựng cảnh, nhập phím, dự đoán, nội suy, HUD, sảnh chờ. |
+| `apps/server` | Máy chủ: bọc WebSocket quanh `PartyRoom`, đồng hồ tick, giới hạn chống lạm dụng. |
 
 ## 6. Mạng thời gian thực
 
@@ -170,7 +162,7 @@ Thủ công (cần bạn):
 5. Dự đoán và đối soát, thử với độ trễ giả lập.
 6. Thử với người thật, ghi các điểm lỗi, chỉnh thông số. **Điểm dừng 3: câu hỏi chính của Mốc 1.**
 
-Mỗi bước là một PR nhỏ vào `party-game`, kèm test. Các điểm dừng là chỗ chỉ bạn chơi mới trả lời được, và có thể làm đổi thông số hoặc luật.
+Mỗi bước là một thay đổi nhỏ, kèm test. Các điểm dừng là chỗ chỉ bạn chơi mới trả lời được, và có thể làm đổi thông số hoặc luật.
 
 ## 11. Rủi ro
 
@@ -187,11 +179,11 @@ Mỗi bước là một PR nhỏ vào `party-game`, kèm test. Các điểm dừ
 
 ## Cập nhật: party-net và bộ mô phỏng mạng (đã làm)
 
-- Lõi phòng (`PartyRoom`), lõi client (`PartyClient`) và bộ mô phỏng mạng nằm ở `packages/party-net` (thuần, chạy được trong test), không nằm ở repo server như dự định ban đầu. Repo server sau này chỉ bọc socket.
+- Lõi phòng (`PartyRoom`), lõi client (`PartyClient`) và bộ mô phỏng mạng nằm ở `packages/party-net` (thuần, chạy được trong test), không nằm ở server như dự định ban đầu. Server chỉ bọc socket.
 - Kích thước snapshot thực tế khoảng 1,5 KB (danh sách người chơi gửi kèm mỗi lần), không phải ~300 B; tối ưu để sau.
 - `scenarios.test.ts`: 19 tình huống (độ trễ 100/200/400 ms, giật, đứng hình 1,5 s, link kiểu datagram, nối lại, rớt, người vào muộn, tab ẩn, spam, sai phiên bản, lặp lại kết quả...).
 - Bộ mô phỏng tìm ra 2 lỗi thật: (1) server treo vô hạn khi nhận một loạt input có đòn đẩy; (2) client phát lại input gửi từ sảnh khi vòng mới bắt đầu nên thân dự đoán văng 5–15 m. Cả hai đã sửa và có test.
-- Chưa làm: kiểm thử công bằng ping (lag compensation so với không), test cân bằng theo ô xuất phát, nối vào party-web, bọc socket ở repo server.
+- Chưa làm: kiểm thử công bằng ping (lag compensation so với không), test cân bằng theo ô xuất phát, nối vào party-web, bọc socket ở server.
 
 
 ## Cập nhật: nối PartyClient vào party-web (đã làm)
@@ -204,7 +196,7 @@ Mỗi bước là một PR nhỏ vào `party-game`, kèm test. Các điểm dừ
 
 ## Cập nhật: server socket và sảnh (đã làm)
 
-- Server (`starlight-game-server`, `npm run party`): mỗi mã phòng là một `PartyRoom` riêng tại `/party/<MÃ>`, phòng bị xoá khi trống, tối đa 32 phòng và 128 socket. Kiểm tra Origin, hello timeout, heartbeat, khung nhị phân bị đóng.
+- Server (`apps/server`, `npm run server`): mỗi mã phòng là một `PartyRoom` riêng tại `/party/<MÃ>`, phòng bị xoá khi trống, tối đa 32 phòng và 128 socket. Kiểm tra Origin, hello timeout, heartbeat, khung nhị phân bị đóng.
 - Web: màn hình sảnh (tên, tạo phòng, vào phòng bằng mã, chơi một mình). Địa chỉ không tham số hiện sảnh; `?room=MÃ` là link mời; `?online=`, `?sim=`, `?bots=` vẫn bỏ qua sảnh. Mã phòng 5 ký tự, bỏ 0/O/1/I/L (`party-net/roomCode.ts`).
 - Chưa làm: chơi qua internet (cần wss), danh sách phòng công khai, chọn số bot trong phòng.
 
