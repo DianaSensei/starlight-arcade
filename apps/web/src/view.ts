@@ -12,13 +12,17 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.js';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder.js';
 import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js';
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder.js';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
-import { BODY_RADIUS, ELIMINATION_Y, EVENT_GOLD, EVENT_QUAKE, EVENT_WIND, WIND_DIRS, GRAVITY, SWEEP_HALF_WIDTH, SWEEP_HUB, SWEEP_REACH, sweepBars, TILE_DWELL_TICKS, TILE_ICE, TILE_PAD, TILE_SHAKE_TICKS, TILE_SIZE, tileCenterX, tileCenterZ, wrapAngle, type RoundEvent } from '@starlight/party-sim';
-import { BEAN_HEX } from './palette';
+import { BODY_RADIUS, EVENT_GOLD, EVENT_QUAKE, EVENT_WIND, WIND_DIRS, GRAVITY, SWEEP_HALF_WIDTH, SWEEP_HUB, SWEEP_REACH, sweepBars, TILE_DWELL_TICKS, TILE_ICE, TILE_PAD, TILE_SHAKE_TICKS, TILE_SIZE, tileCenterX, tileCenterZ, wrapAngle, type RoundEvent } from '@starlight/party-sim';
+import { BEAN_HEX, TEAM_HEX } from './palette';
+import { createBombView } from './bombView';
+import { createSoccerView } from './soccerView';
 import type { Playable } from './playable';
 
 /** Half the width of the ground the camera frames at the middle of the arena, m. */
@@ -30,6 +34,9 @@ const CAMERA_PITCH = (55 * Math.PI) / 180;
 const BEAN_COLORS = BEAN_HEX.map((h) => Color3.FromHexString(h));
 /** Floor tiles take three colours in a repeating pattern. */
 const TILE_COLORS = ['#7fd6c2', '#5fbfae', '#98e0cf'].map((h) => Color3.FromHexString(h));
+/** The football pitch is mown in stripes. */
+const GRASS_COLORS = ['#6fcf67', '#5fbf5a'].map((h) => Color3.FromHexString(h));
+const TEAM_COLORS = TEAM_HEX.map((h) => Color3.FromHexString(h));
 const TILE_WARN = new Color3(1, 0.42, 0.22);
 const ICE_COLORS = ['#cdeeff', '#b4e1fa', '#dff5ff'].map((h) => Color3.FromHexString(h));
 const PAD_COLOR = Color3.FromHexString('#ffb23e');
@@ -45,6 +52,9 @@ interface TileView {
   fallY: number;
   fallV: number;
   falling: boolean;
+  /** Whose colour it shows (the paint game), and 1 right after it changed, fading out. */
+  owner: number;
+  pop: number;
 }
 
 interface BeanView {
@@ -154,6 +164,17 @@ export function createView(engine: AbstractEngine): View {
   auraMat.alpha = 0.28;
   auraMat.specularColor = Color3.Black();
   auraMat.backFaceCulling = false;
+  const bombView = createBombView(scene, shadows);
+  const soccerView = createSoccerView(scene, shadows);
+  const teamMats = TEAM_COLORS.map((c, k) => {
+    const m = new StandardMaterial(`teamMat${k}`, scene);
+    m.diffuseColor = c;
+    m.emissiveColor = c.scale(0.55);
+    m.specularColor = Color3.Black();
+    m.alpha = 0.75;
+    return m;
+  });
+  const tileColor = (game: Playable, i: number, j: number): Color3 => (game.game === 'soccer' ? GRASS_COLORS[i % 2] : TILE_COLORS[(i + 2 * j) % TILE_COLORS.length]);
   let itemMeshes: Mesh[] = [];
   // Compile the materials that only show up mid-round now, so the first power-up does not hitch a frame.
   const warm = CreateBox('warm', { size: 0.01 }, scene);
@@ -191,7 +212,7 @@ export function createView(engine: AbstractEngine): View {
       const mesh = CreateBox(`tile${k}`, { width: TILE_SIZE - TILE_GAP, depth: TILE_SIZE - TILE_GAP, height: TILE_THICK }, scene);
       mesh.position.set(tileCenterX(t.i), -TILE_THICK / 2, tileCenterZ(t.j));
       const mat = new StandardMaterial(`tileMat${k}`, scene);
-      const base = TILE_COLORS[(t.i + 2 * t.j) % TILE_COLORS.length];
+      const base = tileColor(game, t.i, t.j);
       mat.diffuseColor = base.clone();
       mat.specularColor = Color3.Black();
       mesh.material = mat;
@@ -199,12 +220,13 @@ export function createView(engine: AbstractEngine): View {
       // A hole from the start of the round (the layout) is simply not there, instead of falling away in front of the players.
       const hole = t.state === 'gone';
       if (hole) mesh.setEnabled(false);
-      return { mesh, mat, base, kind: 0, fallY: hole ? -30 : 0, fallV: 0, falling: hole };
+      return { mesh, mat, base, kind: 0, fallY: hole ? -30 : 0, fallV: 0, falling: hole, owner: -1, pop: 0 };
     });
     beans = game.bodies.map((b, k) => {
       const root = new TransformNode(`bean${k}`, scene);
       const mat = new StandardMaterial(`beanMat${k}`, scene);
-      mat.diffuseColor = BEAN_COLORS[b.color % BEAN_COLORS.length];
+      // In a team game the bean wears its team's colour and keeps its own as a headband.
+      mat.diffuseColor = TEAM_COLORS[b.team] ?? BEAN_COLORS[b.color % BEAN_COLORS.length];
       mat.specularColor = new Color3(0.25, 0.25, 0.25);
       mat.specularPower = 48;
       const body = CreateCapsule(`beanBody${k}`, { radius: BODY_RADIUS, height: 1.3, tessellation: 20, subdivisions: 4 }, scene);
@@ -221,6 +243,21 @@ export function createView(engine: AbstractEngine): View {
         pupil.material = eyeDark;
         pupil.parent = body;
         pupil.position.set(side * 0.16, 0.22, 0.44);
+      }
+      if (b.team >= 0) {
+        const band = CreateTorus(`band${k}`, { diameter: BODY_RADIUS * 1.96, thickness: 0.13, tessellation: 24 }, scene);
+        const bandMat = new StandardMaterial(`bandMat${k}`, scene);
+        bandMat.diffuseColor = BEAN_COLORS[b.color % BEAN_COLORS.length];
+        bandMat.emissiveColor = bandMat.diffuseColor.scale(0.25);
+        bandMat.specularColor = Color3.Black();
+        band.material = bandMat;
+        band.parent = body;
+        band.position.y = 0.4;
+        const spot = CreateDisc(`team${k}`, { radius: 0.78, tessellation: 28 }, scene);
+        spot.material = teamMats[b.team];
+        spot.parent = root;
+        spot.position.y = 0.03;
+        spot.rotation.x = Math.PI / 2;
       }
       if (b.mine) {
         // A small cone above the head, point down, so you can find yourself in a crowd.
@@ -269,7 +306,8 @@ export function createView(engine: AbstractEngine): View {
     } else if (e.t === 'dash') {
       const k = game.bodies.findIndex((b) => b.id === e.id);
       if (k >= 0 && beans[k]) beans[k].dash = 1;
-    }
+    } else if (e.t === 'boom') bombView.boom(e.x, e.z);
+    else if (e.t === 'goal') soccerView.goal(e.team);
   };
 
   const render = (game: Playable, frameSec: number) => {
@@ -286,14 +324,27 @@ export function createView(engine: AbstractEngine): View {
       // What the tile is made of arrives with the snapshots, so look again whenever it differs.
       if (v.kind !== t.kind) {
         v.kind = t.kind;
-        v.base = t.kind === TILE_ICE ? ICE_COLORS[(t.i + 2 * t.j) % ICE_COLORS.length] : t.kind === TILE_PAD ? PAD_COLOR : TILE_COLORS[(t.i + 2 * t.j) % TILE_COLORS.length];
+        v.base = t.kind === TILE_ICE ? ICE_COLORS[(t.i + 2 * t.j) % ICE_COLORS.length] : t.kind === TILE_PAD ? PAD_COLOR : tileColor(game, t.i, t.j);
         v.mat.specularColor = t.kind === TILE_ICE ? new Color3(0.7, 0.8, 0.9) : Color3.Black();
         v.mat.emissiveColor = t.kind === TILE_PAD ? PAD_COLOR.scale(0.35) : Color3.Black();
       }
       if (t.state === 'solid') {
         // Lingering warms the tile a little, before it starts to shake.
         Color3.LerpToRef(v.base, TILE_WARN, Math.min(1, t.dwell / TILE_DWELL_TICKS) * 0.35, v.mat.diffuseColor);
-        v.mesh.position.set(tileCenterX(t.i), -TILE_THICK / 2, tileCenterZ(t.j));
+        if (t.owner !== v.owner) {
+          v.owner = t.owner;
+          v.pop = 1;
+        }
+        const painter = t.owner >= 0 ? game.bodies[t.owner] : undefined;
+        // Paint: the bean's colour, a shade darker so the bean stands out on its own floor, bright for a moment when fresh.
+        if (painter) {
+          Color3.LerpToRef(BEAN_COLORS[painter.color % BEAN_COLORS.length], v.base, 0.18, v.mat.diffuseColor);
+          v.mat.diffuseColor.scaleToRef(0.84 + 0.12 * v.pop, v.mat.diffuseColor);
+        }
+        // A pad glows, in the colour it is painted, or the orange would make everybody's paint look yellow.
+        if (t.kind === TILE_PAD) (painter ? v.mat.diffuseColor : PAD_COLOR).scaleToRef(0.35, v.mat.emissiveColor);
+        v.pop = Math.max(0, v.pop - dt / 0.3);
+        v.mesh.position.set(tileCenterX(t.i), -TILE_THICK / 2 + Math.sin(v.pop * Math.PI) * 0.14, tileCenterZ(t.j));
       } else if (t.state === 'shaking') {
         const p = 1 - t.timer / TILE_SHAKE_TICKS;
         const amp = 0.015 + 0.07 * p;
@@ -372,6 +423,9 @@ export function createView(engine: AbstractEngine): View {
     // Quake: the whole picture trembles. Gold: the stars swell and glow.
     if (ev.kind === EVENT_QUAKE) camera.position.set(camBase.x + Math.sin(now * 61) * 0.07, camBase.y + Math.sin(now * 53) * 0.07, camBase.z);
     else camera.position.copyFrom(camBase);
+    bombView.render(game, now, dt);
+    soccerView.render(game, dt);
+    if (bombView.shake > 0) camera.position.addInPlaceFromFloats(Math.sin(now * 71) * 0.22 * bombView.shake, Math.sin(now * 59) * 0.22 * bombView.shake, 0);
     const gold = ev.kind === EVENT_GOLD;
     starMat.emissiveColor.set(gold ? 0.95 : 0.55, gold ? 0.7 : 0.4, gold ? 0.1 : 0.05);
     for (const m of starMeshes) {
@@ -414,8 +468,8 @@ export function createView(engine: AbstractEngine): View {
         v.spin = 0;
         v.body.rotation.z = 0;
       }
-      // A bean that has fallen out stops at the elimination depth: hide it there, or it hangs at the edge of the screen for the rest of the round.
-      v.root.setEnabled(b.alive ? b.y > -14 : b.y > ELIMINATION_Y);
+      // Out of the round is out of the picture: a fallen bean stops at the elimination depth, a blown-up one where it stood.
+      v.root.setEnabled(b.alive && b.y > -14);
       // The aura shows the power held, and blinks when it is about to run out.
       const has = b.alive && b.power > 0;
       v.aura.setEnabled(has);
@@ -428,7 +482,7 @@ export function createView(engine: AbstractEngine): View {
         v.aura.scaling.setAll(1 + Math.sin(now * 6) * 0.05 + (b.power === 3 ? 0.15 : 0));
       }
       if (b.mine && marks[0]) {
-        marks[0].position.y = 1.95 + Math.sin(now * 5) * 0.08;
+        marks[0].position.y = (b.carry ? 2.95 : 1.95) + Math.sin(now * 5) * 0.08;
         marks[0].rotation.y = now * 2;
         marks[0].setEnabled(b.alive);
       }

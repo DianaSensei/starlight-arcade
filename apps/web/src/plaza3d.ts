@@ -21,12 +21,13 @@ import { GlowLayer } from '@babylonjs/core/Layers/glowLayer.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import type { GameId } from '@starlight/party-sim';
+import { gameProps, type DioramaTick } from './diorama';
 import { GAMES } from './games';
 import { BEAN_HEX } from './palette';
 import type { Stage } from './stage3d';
 
 const ISLAND_R = 17;
-const PORTAL_R = 11;
+const PORTAL_R = 12.4;
 const NEAR = 5.2;
 const ENTER = 1.7;
 const WALK = 9;
@@ -64,11 +65,12 @@ interface Mini {
   runners: { node: TransformNode; r: number; sp: number; ph: number }[];
   spinners: Mesh[];
   bar: Mesh | null;
+  props: DioramaTick | null;
   tiles: { mesh: Mesh; mat: StandardMaterial; base: Color3; seed: number }[];
 }
 
 /**
- * A little floating island for the home screen: three glowing portals, one per game, and a bean you walk between them
+ * A little floating island for the home screen: glowing portals, one per game, and a bean you walk between them
  * (WASD, or the arrow keys on the menu make it walk to the portal of the game in focus). Walk into a portal to start.
  */
 export interface PlazaOptions {
@@ -109,7 +111,7 @@ export function createPlaza(engine: AbstractEngine, opts: PlazaOptions): Plaza {
   };
 
   const buildMini = (game: GameId, parent: TransformNode, tint: Color3): Mini => {
-    const out: Mini = { runners: [], spinners: [], bar: null, tiles: [] };
+    const out: Mini = { runners: [], spinners: [], bar: null, props: null, tiles: [] };
     const N = 5;
     const C = 0.62;
     for (let a = 0; a < N; a++) {
@@ -151,6 +153,7 @@ export function createPlaza(engine: AbstractEngine, opts: PlazaOptions): Plaza {
       out.bar.material = bm;
     }
     void tint;
+    out.props = gameProps(scene, game, { parent, cell: C, runners: out.runners, colors: hue, tiles: out.tiles });
     return out;
   };
 
@@ -592,6 +595,7 @@ export function createPlaza(engine: AbstractEngine, opts: PlazaOptions): Plaza {
           st.position.y = 0.55 + Math.sin(clock * 2 + q) * 0.1;
         }
         if (mi.bar) mi.bar.rotation.y = clock * 1.4;
+        mi.props?.(clock);
         if (p.id === 'collapse') {
           for (const t of mi.tiles) {
             const cyc = 6 + hash(t.seed) * 5;

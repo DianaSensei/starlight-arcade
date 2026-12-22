@@ -12,7 +12,12 @@ import {
 } from "./constants";
 import { WIND_DIRS } from "./body";
 import { nextRandom } from "./rng";
-import { bodyById, sweepBars } from "./round";
+import { bodyById } from "./round";
+import { sweepBars } from "./rules/sweep";
+import { bombThink } from "./bots/bomb";
+import { brake, lineSafe } from "./bots/floor";
+import { paintThink, type PaintMemo } from "./bots/paint";
+import { soccerThink } from "./bots/soccer";
 import { EVENT_WIND, type Body, type Input, type Round } from "./types";
 
 export interface BotOptions {
@@ -31,32 +36,6 @@ const THINK_MIN_TICKS = 5;
 const THINK_SPAN_TICKS = 8;
 /** A new target is at least this far, m, so the bot keeps moving: standing still loses the tile. */
 const MIN_HOP = 2.2;
-
-/** Whether a straight run from (x0, z0) to (x1, z1) stays on floor that is still there when the bot arrives. */
-export function lineSafe(
-  round: Round,
-  x0: number,
-  z0: number,
-  x1: number,
-  z1: number,
-): boolean {
-  const len = Math.hypot(x1 - x0, z1 - z0);
-  // The tile we start on is not judged: leaving it is the only thing to do about it.
-  const home = tileIndexAt(x0, z0);
-  const steps = Math.max(1, Math.ceil(len / 0.4));
-  for (let s = 1; s <= steps; s++) {
-    const f = s / steps;
-    const k = tileIndexAt(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f);
-    if (k < 0) return false;
-    if (k === home) continue;
-    const t = round.tiles[k];
-    if (t.state === "gone") return false;
-    // A shaking tile is fine only if we are across before it drops (with a little margin).
-    if (t.state === "shaking" && t.timer * DT < (len * f) / MAX_SPEED + 0.12)
-      return false;
-  }
-  return true;
-}
 
 /** How much intact floor surrounds tile (i, j): a place with a lot of it is a place to keep running in. */
 function surroundings(round: Round, i: number, j: number): number {
@@ -299,6 +278,7 @@ export function createBot(
     return rand() < 0.45 ? { ...input, dash: true } : input;
   };
   let nextDashLook = 0;
+  const paintMemo: PaintMemo = { target: -1 };
 
   /** In a wind a bot leans into it, as a person would, or it would be carried off the rim while standing still. */
   const leanIntoWind = (round: Round, input: Input): Input => {
@@ -321,6 +301,26 @@ export function createBot(
     if (round.game === "stars") {
       const out = simpleThink(round, me);
       return withDash(round, me, out);
+    }
+    if (
+      round.game === "bomb" ||
+      round.game === "paint" ||
+      round.game === "soccer"
+    ) {
+      // Decided every few ticks like everything else, so a bot does not react faster than a person.
+      let keys: Input = { ...heading, shove: false, dash: false };
+      if (round.tick >= nextThink) {
+        nextThink =
+          round.tick + THINK_MIN_TICKS + Math.floor(rand() * THINK_SPAN_TICKS);
+        keys = heading =
+          round.game === "bomb"
+            ? bombThink(round, me, rand)
+            : round.game === "paint"
+              ? paintThink(round, me, rand, paintMemo)
+              : soccerThink(round, me, rand);
+      }
+      // An edge ahead is seen at once, though: nobody runs on over it.
+      return brake(round, me, keys) ?? keys;
     }
     if (round.game !== "collapse") return simpleThink(round, me);
     let shoveAim: { mx: number; mz: number } | null = null;

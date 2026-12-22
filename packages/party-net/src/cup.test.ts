@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GAME_IDS } from '@starlight/party-sim';
 import { Harness } from './harness';
 import { parseClientMessage } from './protocol';
 
@@ -39,12 +40,12 @@ describe('cup', () => {
       expect(sum).toBeLessThanOrEqual((k + 1) * 4);
       h.runUntil(() => h.room.phase === 'lobby', 20000);
     }
-    expect(games).toEqual(['collapse', 'stars', 'sweep']);
+    expect(games).toEqual(GAME_IDS.slice(0, 3));
     // Over: the next round starts a fresh cup (still 3 rounds, nothing counted).
     h.run(300);
     expect(h.room.cupDone).toBe(0);
     expect(a.client.view().roster.every((r) => r.pts === 0)).toBe(true);
-    expect(h.room.game).toBe('collapse');
+    expect(h.room.game).toBe(GAME_IDS[3]);
   });
 
   it('keeps the host from choosing a game or changing the cup in the middle of one', () => {

@@ -1,4 +1,4 @@
-import type { GameId, Input, Item, RoundEvent, Star, Tile } from '@starlight/party-sim';
+import type { Ball, GameId, Input, Item, RoundEvent, Star, Tile } from '@starlight/party-sim';
 import type { BoardRow, ResultRow } from './games';
 
 /** A body ready to draw: positions already blended for this frame. */
@@ -26,6 +26,10 @@ export interface DrawBody {
   powerLeft: number;
   /** Ticks until the next dash. */
   dashCooldown: number;
+  /** Holding the bomb. */
+  carry: boolean;
+  /** 0 or 1 in a team game, else -1. */
+  team: number;
 }
 
 /** What is happening in the round now: kind (EVENT_* in party-sim, 0 none), ticks left, wind direction 0..7. */
@@ -133,6 +137,10 @@ export interface Playable {
   readonly items: readonly Item[];
   /** The mid-round event going on. */
   readonly event: LiveEvent;
+  /** Ticks until the bomb goes off (0: there is none). */
+  readonly bombLeft: number;
+  /** The football, blended for this frame, or null in every other game. */
+  readonly ball: Ball | null;
   /** Round tick for drawing the sweeper bars (fractional). */
   readonly roundTick: number;
   readonly screen: Screen;

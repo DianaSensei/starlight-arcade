@@ -21,7 +21,8 @@ import { PreviewRecorder, wanderInput } from './record';
 import { Sfx } from './sfx';
 import { createStage, type Stage } from './stage3d';
 import { createPlaza } from './plaza3d';
-import type { GameId } from '@starlight/party-sim';
+import { TICK_HZ, type GameId } from '@starlight/party-sim';
+import { blinkRate } from './bombView';
 import { LOOKS, type Look } from './store';
 
 const safeStorage = (): Storage | null => {
@@ -100,7 +101,7 @@ async function main(): Promise<void> {
     if (look === 'stage' || look === 'plaza') {
       if (look === 'plaza') {
         const plaza = createPlaza(engine, { color: store.profile.color, name: store.profile.name, others: store.recent.map((r) => r.name) });
-        plaza.onNear = (g) => [...uiEl.querySelectorAll<HTMLElement>('.tile3')].find((t) => t.title === gameInfo(g).name)?.focus();
+        plaza.onNear = (g) => [...uiEl.querySelectorAll<HTMLElement>('.tile3')].find((t) => t.title === gameInfo(g).name)?.dispatchEvent(new Event('pick'));
         plaza.onEnter = () => uiEl.querySelector<HTMLElement>('.bp__play')?.click();
         stage = plaza;
         // Open rooms show as orbs over their portal; refreshed while the launcher is up.
@@ -213,6 +214,11 @@ async function main(): Promise<void> {
     else if (e.t === 'dash') sfx.dash(mine);
     else if (e.t === 'pickup' || e.t === 'star') sfx.pickup(mine);
     else if (e.t === 'out') sfx.fall(mine);
+    else if (e.t === 'bombNew' || e.t === 'bombPass') sfx.bombPass(mine);
+    else if (e.t === 'boom') sfx.boom();
+    else if (e.t === 'kick') sfx.kick(mine);
+    else if (e.t === 'goal') sfx.goal((game.bodies.find((b) => b.mine)?.team ?? e.team) === e.team);
+    else if (e.t === 'kickoff') sfx.whistle();
     else if (e.t === 'eventStart') sfx.eventStart(e.kind);
   };
   const recorder = record !== null ? new PreviewRecorder(canvas, gameFromQuery(record), 9, (t) => ui.toasts.show(t, 8000)) : null;
@@ -222,11 +228,30 @@ async function main(): Promise<void> {
   // ?prof=1 records, per frame, the time between frames and the CPU time of each step (window.__prof).
   const prof = query.get('prof') === '1' ? { gap: [] as number[], update: [] as number[], view: [] as number[], hud: [] as number[], render: [] as number[] } : null;
   if (prof) (window as unknown as { __prof: unknown }).__prof = prof;
+  // The bomb ticks in step with its blinking.
+  let beat = 0;
+  const tickBomb = (frameSec: number) => {
+    if (game.bombLeft <= 0 || game.screen !== 'playing') return;
+    beat += frameSec * blinkRate(game.bombLeft / TICK_HZ);
+    if (beat < 1) return;
+    beat = 0;
+    sfx.bombTick(game.bodies.some((b) => b.mine && b.carry));
+  };
+  // Painting has no event of its own (it happens many times a second): this player's count going up is the sound.
+  let painted = 0;
+  const plopPaint = () => {
+    if (game.game !== 'paint' || game.screen !== 'playing') return void (painted = 0);
+    const mine = game.bodies.find((b) => b.mine)?.score ?? 0;
+    if (mine > painted) sfx.paint(mine);
+    painted = mine;
+  };
   let last = performance.now();
   engine.runRenderLoop(() => {
     const now = performance.now();
     const frameSec = (now - last) / 1000;
     last = now;
+    tickBomb(frameSec);
+    plopPaint();
     if (!prof) {
       game.update(frameSec, read);
       view.render(game, frameSec);

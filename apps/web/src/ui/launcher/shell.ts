@@ -63,7 +63,7 @@ export function showLauncher(root: HTMLElement, opts: LauncherOptions): Promise<
       drawBar();
       if (r.page === 'deck') {
         sheet.style.display = 'none';
-        (content.querySelector('.tile3--on') as HTMLElement | null)?.focus();
+        focusDeck(content);
         return;
       }
       clear(sheet);
@@ -96,6 +96,13 @@ export function showLauncher(root: HTMLElement, opts: LauncherOptions): Promise<
     }
     content.append(deckPage(ctx));
     if (opts.store.profile.name === '') go({ page: 'profile' });
-    else (content.querySelector('.tile3--on') as HTMLElement | null)?.focus();
+    else focusDeck(content);
   });
+}
+
+/** The focus goes to the chosen game, or to the play button when the 3D scene stands in for the row of tiles. */
+function focusDeck(content: HTMLElement): void {
+  const tile = content.querySelector<HTMLElement>('.tile3--on');
+  tile?.focus();
+  if (document.activeElement !== tile) content.querySelector<HTMLElement>('.bp__play')?.focus();
 }

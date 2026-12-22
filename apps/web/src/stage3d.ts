@@ -15,6 +15,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import type { GameId } from '@starlight/party-sim';
+import { gameProps, type DioramaTick } from './diorama';
 import { gameInfo } from './games';
 import { BEAN_HEX } from './palette';
 
@@ -96,6 +97,7 @@ export function createStage(engine: AbstractEngine): Stage {
   let runners: Runner[] = [];
   let spinners: Mesh[] = [];
   let bar: Mesh | null = null;
+  let props: DioramaTick | null = null;
   let kind: GameId | null = null;
   let age = 0;
   let clock = 0;
@@ -114,6 +116,7 @@ export function createStage(engine: AbstractEngine): Stage {
     runners = [];
     spinners = [];
     bar = null;
+    props = null;
   };
 
   const bean = (k: number): TransformNode => {
@@ -196,6 +199,7 @@ export function createStage(engine: AbstractEngine): Stage {
       bar.position.y = 0.9;
       bar.material = bm;
     }
+    props = gameProps(scene, game, { parent: root, cell: CELL, runners, colors: runners.map((_, k) => Color3.FromHexString(BEAN_HEX[k % BEAN_HEX.length])), tiles });
   };
 
   const setTint = (c: Color3) => {
@@ -241,6 +245,7 @@ export function createStage(engine: AbstractEngine): Stage {
         s.position.y = 1.5 + Math.sin(clock * 2 + k) * 0.35;
       }
       if (bar) bar.rotation.y = clock * 1.3;
+      props?.(clock);
       if (kind === 'collapse') {
         // Tiles shake orange, drop away and come back: each on its own slow cycle.
         for (const t of tiles) {

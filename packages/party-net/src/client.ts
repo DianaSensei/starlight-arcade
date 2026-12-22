@@ -1,13 +1,20 @@
 import {
   buildTiles,
+  kickBall,
   EVENT_WIND,
   moveBody,
+  MIGHTY_COOLDOWN_FACTOR,
+  POWER_MIGHTY,
+  rollBall,
+  SHOVE_COOLDOWN_TICKS,
   sanitizeInput,
   standingOn,
   tileKindUnder,
+  touchBall,
   TICK_HZ,
   WIND_DIRS,
   wrapAngle,
+  type Ball,
   type Body,
   type GameId,
   type Input,
@@ -67,6 +74,10 @@ export interface RenderBody {
   powerLeft: number;
   /** Ticks until the next dash. */
   dashCooldown: number;
+  /** Holding the bomb. */
+  carry: boolean;
+  /** 0 or 1 in a team game, else -1. */
+  team: number;
 }
 
 export interface RenderState {
@@ -93,6 +104,12 @@ export interface RenderState {
   items: Item[];
   /** The event going on: kind (0 none), ticks left, wind direction. */
   event: { kind: number; left: number; dir: number };
+  /** Ticks until the bomb goes off, estimated for this instant (0: there is none). */
+  bombLeft: number;
+  /** The football, or null in every other game. */
+  ball: Ball | null;
+  /** Goals of team 0 and team 1 (the football game). */
+  goals: [number, number];
   /** The map of the round: positions in LAYOUTS and FLOORS. */
   map: { layout: number; floor: number };
   /** The cup: rounds played and rounds in all (0 in all: no cup). */
@@ -116,6 +133,8 @@ interface SnapBody {
   power: number;
   pl: number;
   dc: number;
+  carry: boolean;
+  team: number;
 }
 
 interface Snap {
@@ -128,6 +147,11 @@ interface Snap {
   items: Item[];
   /** The event going on: kind, ticks left, wind direction. */
   rev: number[];
+  bomb: number;
+  ball: Ball | null;
+  /** Who touched the ball last, by id. */
+  ballBy: string | null;
+  goals: number[];
   map: number[];
   cup: number[];
   left: number;
@@ -143,6 +167,10 @@ interface Snap {
 export const SMOOTH_ERROR_MAX = 0.15;
 /** Time constant of the smoothing, s. */
 const SMOOTH_TIME = 0.1;
+/** A drawn ball further than this from the corrected one jumps (a kick-off), m. */
+const BALL_JUMP = 2.5;
+/** How near to the own body the ball is always drawn where the client expects it, m. */
+const BALL_NEAR = 3.5;
 /** Longest a body is extrapolated past the newest snapshot, ticks. */
 export const EXTRAPOLATE_MAX_TICKS = 6;
 const MIN_DELAY_TICKS = 2;
@@ -150,9 +178,9 @@ const MAX_DELAY_TICKS = 8;
 const PENDING_MAX = 180;
 const SYNC_WINDOW = 40;
 
-const decodeBody = (w: WireBody): SnapBody => ({ x: w[1], y: w[2], z: w[3], vx: w[4], vy: w[5], vz: w[6], facing: w[7], alive: (w[8] & 1) !== 0, grounded: (w[8] & 2) !== 0, cd: w[9], score: w[10], power: w[11], pl: w[12], dc: w[13] });
+const decodeBody = (w: WireBody): SnapBody => ({ x: w[1], y: w[2], z: w[3], vx: w[4], vy: w[5], vz: w[6], facing: w[7], alive: (w[8] & 1) !== 0, grounded: (w[8] & 2) !== 0, cd: w[9], score: w[10], power: w[11], pl: w[12], dc: w[13], carry: (w[8] & 4) !== 0, team: (w[8] & 8) === 0 ? -1 : (w[8] & 16) === 0 ? 0 : 1 });
 
-const toBody = (id: string, s: SnapBody): Body => ({ id, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, facing: s.facing, alive: s.alive, grounded: s.grounded, shoveCooldown: s.cd, outTick: -1, score: s.score, power: s.power, powerLeft: s.pl, dashCooldown: s.dc });
+const toBody = (id: string, s: SnapBody): Body => ({ id, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, facing: s.facing, alive: s.alive, grounded: s.grounded, shoveCooldown: s.cd, outTick: -1, score: s.score, power: s.power, powerLeft: s.pl, dashCooldown: s.dc, carry: s.carry, team: s.team });
 
 /**
  * The client side of a party: talks the protocol, predicts its own body, blends everyone else's snapshots into smooth
@@ -172,6 +200,14 @@ export class PartyClient {
   private pending: WireInput[] = [];
   private predicted: Body | null = null;
   private err = { x: 0, z: 0 };
+  private ball: Ball | null = null;
+  private ballErr = { x: 0, z: 0 };
+  /** 1: the ball is drawn where the client expects it now; 0: in the past, together with the other bodies. */
+  private ballOwn = 0;
+  /** The other bodies as the ball may meet them: from the newest snapshot, carried on at their speed for a few ticks. */
+  private others: { x: number; z: number; vx: number; vz: number; facing: number; left: number }[] = [];
+  /** The own body was the last to touch the ball, as far as the client can tell. */
+  private ballMine = false;
   private acc = 0;
   private sinceSend = 0;
   private lastFrame: number | null = null;
@@ -287,6 +323,7 @@ export class PartyClient {
       this.pending = [];
       this.predicted = null;
       this.err = { x: 0, z: 0 };
+      this.ball = null;
       this.synced = false;
       this.samples = [];
     }
@@ -328,7 +365,8 @@ export class PartyClient {
       this.tiles.forEach((t, k) => {
         const wire = m.tiles[k * 2];
         const code = wire % 3;
-        t.kind = Math.floor(wire / 3);
+        t.kind = Math.floor(wire / 3) % 3;
+        t.owner = Math.floor(wire / 9) - 1;
         t.state = code === 0 ? 'solid' : code === 1 ? 'shaking' : 'gone';
         const v = m.tiles[k * 2 + 1];
         t.timer = code === 1 ? v : 0;
@@ -339,7 +377,7 @@ export class PartyClient {
     for (let k = 0; k < m.stars.length; k += 2) stars.push({ x: m.stars[k], z: m.stars[k + 1] });
     const items: Item[] = [];
     for (let k = 0; k < m.items.length; k += 3) items.push({ kind: m.items[k], x: m.items[k + 1], z: m.items[k + 2] });
-    const snap: Snap = { tick: m.tick, recvAt: now, phase: m.phase, game: m.game, rt: m.rt, stars, items, rev: m.rev, map: m.map, cup: m.cup, left: m.left, ack: m.ack, roster: m.roster, order, bodies, tiles: this.tiles.map((t) => ({ ...t })), place: m.place ?? [] };
+    const snap: Snap = { tick: m.tick, recvAt: now, phase: m.phase, game: m.game, rt: m.rt, stars, items, rev: m.rev, bomb: m.bomb, ball: m.ball.length === 5 ? { x: m.ball[0], z: m.ball[1], vx: m.ball[2], vz: m.ball[3] } : null, ballBy: m.ball.length === 5 ? (order[m.ball[4]] ?? null) : null, goals: m.goals, map: m.map, cup: m.cup, left: m.left, ack: m.ack, roster: m.roster, order, bodies, tiles: this.tiles.map((t) => ({ ...t })), place: m.place ?? [] };
     this.snaps.push(snap);
     if (this.snaps.length > 32) this.snaps.shift();
     this.events.push(...m.ev);
@@ -360,6 +398,11 @@ export class PartyClient {
   /** Puts the predicted body back on the server's and replays the inputs the server has not used yet. */
   private reconcile(snap: Snap): void {
     const sb = this.me ? snap.bodies.get(this.me) : undefined;
+    const ballBefore = this.ball;
+    this.ball = snap.ball && { ...snap.ball };
+    this.ballMine = snap.ballBy !== null && snap.ballBy === this.me;
+    this.others = [];
+    if (this.ball) for (const [id, o] of snap.bodies) if (id !== this.me && o.alive && o.grounded) this.others.push({ x: o.x, z: o.z, vx: o.vx, vz: o.vz, facing: o.facing, left: EXTRAPOLATE_MAX_TICKS });
     if (!sb || !this.me) {
       this.predicted = null;
       return;
@@ -374,6 +417,11 @@ export class PartyClient {
       for (const i of this.pending) this.predictStep(b, i);
     }
     this.predicted = b;
+    if (this.ball && ballBefore) {
+      const x = ballBefore.x + this.ballErr.x - this.ball.x;
+      const z = ballBefore.z + this.ballErr.z - this.ball.z;
+      this.ballErr = Math.hypot(x, z) < BALL_JUMP ? { x, z } : { x: 0, z: 0 };
+    } else this.ballErr = { x: 0, z: 0 };
     if (before) {
       const ex = before.x - b.x;
       const ez = before.z - b.z;
@@ -392,7 +440,25 @@ export class PartyClient {
     b.grounded = standingOn(this.tiles, b) >= 0;
     const rev = this.snaps[this.snaps.length - 1]?.rev;
     const wind = rev && rev[0] === EVENT_WIND ? WIND_DIRS[rev[2]] : undefined;
-    moveBody(b, sanitizeInput(i), wind ? { x: wind[0], z: wind[1] } : undefined, tileKindUnder(this.tiles, b));
+    const input = sanitizeInput(i);
+    const blow = wind ? { x: wind[0], z: wind[1] } : undefined;
+    // The same order as the server's tick: the kick, the body, the ball.
+    if (b.shoveCooldown > 0) b.shoveCooldown--;
+    if (input.shove && b.shoveCooldown === 0 && b.grounded) {
+      b.shoveCooldown = b.power === POWER_MIGHTY ? Math.round(SHOVE_COOLDOWN_TICKS * MIGHTY_COOLDOWN_FACTOR) : SHOVE_COOLDOWN_TICKS;
+      if (this.ball && kickBall(this.ball, b, input)) this.ballMine = true;
+    }
+    moveBody(b, input, blow, tileKindUnder(this.tiles, b));
+    if (!this.ball) return;
+    rollBall(this.ball, blow);
+    for (const o of this.others) {
+      if (o.left-- > 0) {
+        o.x += o.vx / this.tickHz;
+        o.z += o.vz / this.tickHz;
+      } else o.vx = o.vz = 0;
+      if (touchBall(this.ball, o)) this.ballMine = false;
+    }
+    if (b.grounded && touchBall(this.ball, b)) this.ballMine = true;
   }
 
   // ---- the frame -----------------------------------------------------------------------------------------------
@@ -417,6 +483,10 @@ export class PartyClient {
     this.lastFrame = now;
     this.err.x *= Math.exp(-dt / SMOOTH_TIME);
     this.err.z *= Math.exp(-dt / SMOOTH_TIME);
+    this.ballErr.x *= Math.exp(-dt / SMOOTH_TIME);
+    this.ballErr.z *= Math.exp(-dt / SMOOTH_TIME);
+    const near = this.ball && this.predicted ? Math.hypot(this.ball.x - this.predicted.x, this.ball.z - this.predicted.z) < BALL_NEAR : false;
+    this.ballOwn = this.predicted && (this.ballMine || near) ? Math.min(1, this.ballOwn + dt * 6) : Math.max(0, this.ballOwn - dt * 3);
     if (this.status !== 'online') return;
     this.acc += dt;
     const step = 1 / this.tickHz;
@@ -476,7 +546,7 @@ export class PartyClient {
     const now = this.opts.now();
     const est = this.serverTickAt(now);
     const last = this.snaps[this.snaps.length - 1];
-    const empty: RenderState = { status: this.status, me: this.me, spectator: this.spectator(), phase: 'lobby', leftTicks: 0, bodies: [], tiles: this.tiles, roster: [], placements: [], rttMs: this.rtt, serverTick: est, game: 'collapse', host: false, stars: [], items: [], event: { kind: 0, left: 0, dir: 0 }, map: { layout: 0, floor: 0 }, cup: { done: 0, total: 0 }, roundTick: 0 };
+    const empty: RenderState = { status: this.status, me: this.me, spectator: this.spectator(), phase: 'lobby', leftTicks: 0, bodies: [], tiles: this.tiles, roster: [], placements: [], rttMs: this.rtt, serverTick: est, game: 'collapse', host: false, stars: [], items: [], event: { kind: 0, left: 0, dir: 0 }, bombLeft: 0, ball: null, goals: [0, 0], map: { layout: 0, floor: 0 }, cup: { done: 0, total: 0 }, roundTick: 0 };
     if (!last) return empty;
     const renderTick = est - this.interpDelayTicks;
     const names = new Map(last.roster.map((r) => [r.id, r.name]));
@@ -489,7 +559,7 @@ export class PartyClient {
         // The own body steps 30 times a second; carry it on by the part of a tick that has passed since, or it moves in
         // visible jumps on a 120 Hz screen (no wait for the next tick, so no added delay).
         const ahead = last.phase === 'playing' && p.alive && p.grounded ? Math.min(this.acc, 1 / this.tickHz) : 0;
-        bodies.push({ id, name: names.get(id) ?? id, x: p.x + this.err.x + p.vx * ahead, y: p.y, z: p.z + this.err.z + p.vz * ahead, vx: p.vx, vz: p.vz, facing: p.facing, alive: p.alive, grounded: p.grounded, shoveCooldown: last.bodies.get(id)?.cd ?? 0, color: colors.get(id) ?? 0, mine, score: last.bodies.get(id)?.score ?? 0, power: last.bodies.get(id)?.power ?? 0, powerLeft: last.bodies.get(id)?.pl ?? 0, dashCooldown: p.dashCooldown });
+        bodies.push({ id, name: names.get(id) ?? id, x: p.x + this.err.x + p.vx * ahead, y: p.y, z: p.z + this.err.z + p.vz * ahead, vx: p.vx, vz: p.vz, facing: p.facing, alive: p.alive, grounded: p.grounded, shoveCooldown: last.bodies.get(id)?.cd ?? 0, color: colors.get(id) ?? 0, mine, score: last.bodies.get(id)?.score ?? 0, power: last.bodies.get(id)?.power ?? 0, powerLeft: last.bodies.get(id)?.pl ?? 0, dashCooldown: p.dashCooldown, carry: p.carry, team: p.team });
         continue;
       }
       bodies.push(this.blend(id, renderTick, names.get(id) ?? id, mine, colors.get(id) ?? 0));
@@ -502,6 +572,9 @@ export class PartyClient {
       stars: last.stars,
       items: last.items,
       event: { kind: last.rev[0], left: last.rev[1], dir: last.rev[2] },
+      bombLeft: last.bomb > 0 ? Math.max(1, last.bomb - Math.max(0, est - last.tick)) : 0,
+      ball: this.drawnBall(renderTick),
+      goals: [last.goals[0] ?? 0, last.goals[1] ?? 0],
       map: { layout: last.map[0], floor: last.map[1] },
       cup: { done: last.cup[0], total: last.cup[1] },
       roundTick: last.phase === 'playing' ? last.rt + Math.max(0, est + this.rtt / 2 / this.tickMs - last.tick) : last.rt,
@@ -511,6 +584,33 @@ export class PartyClient {
       roster: last.roster,
       placements: last.place,
     };
+  }
+
+  /**
+   * The ball to draw. The other bodies are drawn a moment in the past and the own one in the present, so the ball
+   * belongs to whichever of the two it is with: the present after an own touch or close by, the past otherwise (or a
+   * rival's dribble would run ahead of the rival).
+   */
+  private drawnBall(renderTick: number): Ball | null {
+    if (!this.ball) return null;
+    const ahead = this.predicted ? Math.min(this.acc, 1 / this.tickHz) : 0;
+    const now: Ball = { x: this.ball.x + this.ballErr.x + this.ball.vx * ahead, z: this.ball.z + this.ballErr.z + this.ball.vz * ahead, vx: this.ball.vx, vz: this.ball.vz };
+    if (this.ballOwn >= 1) return now;
+    let a: { tick: number; ball: Ball } | null = null;
+    let b: { tick: number; ball: Ball } | null = null;
+    for (const s of this.snaps) {
+      if (!s.ball) continue;
+      if (s.tick <= renderTick) a = { tick: s.tick, ball: s.ball };
+      else if (!b) b = { tick: s.tick, ball: s.ball };
+    }
+    const from = a ?? b;
+    if (!from) return now;
+    const to = b ?? from;
+    const f = to.tick > from.tick ? (renderTick - from.tick) / (to.tick - from.tick) : 0;
+    const carry = b ? 0 : Math.min(EXTRAPOLATE_MAX_TICKS, Math.max(0, renderTick - from.tick)) / this.tickHz;
+    const past = { x: from.ball.x + (to.ball.x - from.ball.x) * f + from.ball.vx * carry, z: from.ball.z + (to.ball.z - from.ball.z) * f + from.ball.vz * carry };
+    const w = this.ballOwn * this.ballOwn * (3 - 2 * this.ballOwn);
+    return { x: past.x + (now.x - past.x) * w, z: past.z + (now.z - past.z) * w, vx: to.ball.vx, vz: to.ball.vz };
   }
 
   /** Where body `id` is at `renderTick`: between the two snapshots around it, or carried on a little past the newest. */
@@ -523,7 +623,7 @@ export class PartyClient {
       if (s.tick <= renderTick) a = { tick: s.tick, b: sb };
       else if (!b) b = { tick: s.tick, b: sb };
     }
-    const mk = (x: number, y: number, z: number, f: number, s: SnapBody): RenderBody => ({ id, name, x, y, z, vx: s.vx, vz: s.vz, facing: f, alive: s.alive, grounded: s.grounded, shoveCooldown: s.cd, color, mine, score: s.score, power: s.power, powerLeft: s.pl, dashCooldown: s.dc });
+    const mk = (x: number, y: number, z: number, f: number, s: SnapBody): RenderBody => ({ id, name, x, y, z, vx: s.vx, vz: s.vz, facing: f, alive: s.alive, grounded: s.grounded, shoveCooldown: s.cd, color, mine, score: s.score, power: s.power, powerLeft: s.pl, dashCooldown: s.dc, carry: s.carry, team: s.team });
     if (a && b) {
       const k = (renderTick - a.tick) / (b.tick - a.tick);
       return mk(a.b.x + (b.b.x - a.b.x) * k, a.b.y + (b.b.y - a.b.y) * k, a.b.z + (b.b.z - a.b.z) * k, wrapAngle(a.b.facing + wrapAngle(b.b.facing - a.b.facing) * k), b.b);

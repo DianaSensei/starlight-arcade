@@ -1,4 +1,4 @@
-import { ICE_ACCEL_FACTOR, ICE_FRICTION_FACTOR, ACCEL, DASH_COOLDOWN_TICKS, DASH_SPEED, DT, FACE_MIN_SPEED, FRICTION, MAX_SPEED, SPEED_POWER_FACTOR, TURN_RATE } from './constants';
+import { BOMB_SPEED_FACTOR, ICE_ACCEL_FACTOR, ICE_FRICTION_FACTOR, ACCEL, DASH_COOLDOWN_TICKS, DASH_SPEED, DT, FACE_MIN_SPEED, FRICTION, MAX_SPEED, SPEED_POWER_FACTOR, TURN_RATE } from './constants';
 import { POWER_SPEED, TILE_ICE, type Body, type Input } from './types';
 
 /** Makes an untrusted input safe: finite numbers, move length at most 1, shove a real boolean. */
@@ -61,7 +61,7 @@ export function tryDash(b: Body, input: Input): boolean {
  * Changes vx, vz and facing only; position and everything else is the round's job.
  */
 export function steerBody(b: Body, input: Input, kind = 0): void {
-  const top = b.power === POWER_SPEED ? MAX_SPEED * SPEED_POWER_FACTOR : MAX_SPEED;
+  const top = MAX_SPEED * (b.power === POWER_SPEED ? SPEED_POWER_FACTOR : 1) * (b.carry ? BOMB_SPEED_FACTOR : 1);
   const tx = input.mx * top;
   const tz = input.mz * top;
   const dx = tx - b.vx;
