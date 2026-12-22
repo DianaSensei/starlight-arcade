@@ -253,6 +253,8 @@ Ba thẻ ở giữa băng chuyền (thẻ focus và hai thẻ bên) cùng kích 
 
 ### Sửa: giao diện kiểu gaming
 
+(Đã thay, xem "New look and match history" ở cuối. `styles.css`, `theme.css`, `bigpicture.css` không còn.)
+
 `ui/theme.css` (nạp sau `styles.css`) đổi toàn bộ phong cách: nền không gian tối có lưới chuyển động, neon xanh lơ và hồng, nút và nhãn vát góc, tiêu đề chữ đậm nghiêng viết hoa, thẻ game viền sáng khi focus, HUD/đếm ngược/kết quả cùng bảng màu. Bố cục nằm ở `styles.css`, màu và kiểu chữ ở `theme.css`, nên đổi theme chỉ cần sửa file sau. Dùng font hệ thống (Arial Black/Impact), không tải font ngoài.
 
 ### Sửa: hoàn thiện giao diện hub
@@ -341,3 +343,15 @@ Bom nóng (`bomb`), Đá bóng đội (`soccer`) and Chiếm ô (`paint`). What 
 - **Wire**: body flags bit 2 holds the bomb, bits 3 and 4 the team; tile code `state + 3 * kind + 9 * (owner + 1)`; snapshot fields `bomb` (ticks left), `ball` (`[x, z, vx, vz, last toucher]`) and `goals`.
 - **Ball prediction**: the client replays its unused inputs on the ball too (`ball.ts` is shared with the server), so an own kick answers at once. The ball is drawn in the present when the own bean touched it last or is near, and in the past with the other beans otherwise.
 - **Home screen**: in the 3D looks the row of tiles is hidden, so it could not take the focus and every portal started the last game played. Portals and the left/right keys now choose the game themselves.
+
+## New look and match history (protocol v10)
+
+One daylight look for the menus, the room, the arenas and the results. What was built and measured: `docs/changelog/ui-overhaul.md`.
+
+- **CSS**: `ui/css/base.css` has the colours, the type and the shared parts; `hud.css`, `launcher.css` and `party.css` (room and podium) have one screen each. Sizes are in `em` of one font size that follows the window, so a screen scales as a whole. The font (Baloo 2) comes from npm and is part of the build.
+- **3D parts** in `scene/`: beans, sky, floor, pickups, particles (one pool with a ceiling), signs. The arena, the plaza, the stage, the room and the podium are built from them. Things that repeat are thin instances.
+- **Room and podium**: `partyScene.ts` draws both; `UiRoot` projects names onto them after the frame is drawn.
+- **What happened in a round**: `roundLog.ts` reads the events the client already gets, on the player's machine. A fall counts for whoever shoved last within 3 s. When part of a round was missed, the numbers are left out, not guessed.
+- **Records in a room**: the server counts wins, rounds and streaks and sends them with everybody's ping in a `people` message, at most once a second and only when something changed. A client reports its own round trip in `ping`.
+- **History**: `history.ts`, `localStorage` key `party.history.v1`: 100 rounds, and totals that outlive them. Rounds of `?bots`, `?sim` and `?record` are not kept.
+- **Preview clips**: `?record=<game>` films one with the dev server running. Do it again after a change of look.

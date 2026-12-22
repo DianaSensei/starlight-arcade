@@ -1,0 +1,66 @@
+/* The room before a round, and the podium after it */
+.seats .plate { font-size: 1.02em; display: inline-flex; align-items: center; gap: 0.35em; padding: 0.02em 0.75em; }
+.seat__name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.seat__head .ic { width: 1em; height: 1em; }
+.seat__head [data-icon='crown'] { color: #e59a00; }
+.seat__head [data-icon='check'] { color: var(--good); }
+.plate--me [data-icon='crown'], .plate--me [data-icon='check'] { color: inherit; }
+.seat__foot { position: absolute; left: 0; top: 0; display: grid; justify-items: center; white-space: nowrap; line-height: 1.2; font-size: 0.93em; }
+.seat__ping { font-size: 0.93em; opacity: 0.8; }
+.seat__ping--slow { opacity: 1; color: #b3202a; font-weight: 700; }
+.seat__invite { position: absolute; left: 0; top: 0; }
+.seat__invite { background: var(--panel); }
+
+.lobby__top { position: absolute; left: 1.5em; right: 1.5em; top: 1.2em; display: flex; align-items: flex-start; gap: 0.7em; }
+.lobby__room { display: flex; align-items: center; gap: 0.8em; padding: 0.55em 0.7em 0.55em 1.1em; }
+.lobby__room > .ic { width: 1.6em; height: 1.6em; }
+.lobby__code { font-size: 2.2em; letter-spacing: 0.1em; user-select: text; pointer-events: auto; }
+.lobby__watch, .lobby__cup { display: flex; align-items: center; gap: 0.6em; padding: 0.5em 0.9em; min-height: 3em; }
+.lobby__cup { padding-right: 0.5em; }
+.lobby__cup > .ic { width: 1.4em; height: 1.4em; color: #e59a00; }
+.lobby__cup > b { margin-right: 0.4em; }
+.lobby__leave { background: var(--panel); height: 3em; }
+.lobby__picker { position: absolute; left: 1.5em; bottom: 1.3em; right: 26em; max-width: 58em; }
+.lobby__game { display: flex; align-items: baseline; gap: 0.9em; margin-bottom: 0.55em; }
+.lobby__game h1 { font-size: 1.6em; white-space: nowrap; }
+.lobby__games { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.6em; }
+.pick { pointer-events: auto; cursor: pointer; border: 0; background: transparent; border-radius: var(--r-s); padding: 0.3em; display: grid; gap: 0.2em; text-align: center; font-weight: 700; }
+.pick__art { height: 3.7em; }
+.pick:hover:not(:disabled) { background: var(--panel-2); }
+.pick:disabled { cursor: default; opacity: 0.45; }
+.pick--on { background: var(--go); }
+.pick--on:hover:not(:disabled) { background: var(--go); }
+.lobby__picker > .soft { margin-top: 0.4em; }
+.lobby__start { position: absolute; right: 1.5em; bottom: 1.6em; width: 23em; display: grid; gap: 0.6em; text-align: center; }
+.lobby__ready { font-size: 2.1em; padding: 0.55em 1em; }
+.lobby__ready:not(.btn--go) { background: var(--panel); }
+.lobby__status { font-weight: 700; margin-top: 0.3em; }
+
+.rs__head { position: absolute; left: 2.2em; top: 1.6em; max-width: 42em; animation: rise-in 0.35s ease-out; }
+.rs__game { background: var(--panel); font-size: 1em; padding: 0.25em 0.9em; }
+.results__title { font-size: 4.6em; color: var(--ink); margin: 0.12em 0 0; }
+.rs__sub { font-size: 1.3em; font-weight: 700; }
+.rs__best { display: inline-flex; align-items: center; gap: 0.5em; background: var(--go); border-radius: 9em; padding: 0.2em 1em; font-weight: 800; margin-top: 0.6em; font-size: 1.1em; animation: pop-in 0.3s 0.6s ease-out backwards; }
+.rs__side { position: absolute; right: 1.6em; top: 1.6em; bottom: 8em; width: 34em; display: flex; flex-direction: column; gap: 0.7em; }
+.rs__list { padding: 0.55em; }
+.rs__row { padding: 0.28em 0.7em; animation: slide-in 0.3s ease-out backwards; }
+.rs__row .face { width: 2.1em; height: 2.1em; }
+.rank__name { max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs__row .rank__place { font-size: 1.2em; }
+.rs__gained { color: var(--good); min-width: 2em; text-align: right; }
+.rank--me .rs__gained { color: inherit; }
+.rs__awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: 0.6em; animation: rise-in 0.35s 0.75s ease-out backwards; }
+.award { display: flex; align-items: center; gap: 0.6em; padding: 0.5em 0.8em; line-height: 1.15; }
+.award > .ic { width: 1.6em; height: 1.6em; color: var(--hot); }
+.award .soft { font-size: 0.88em; }
+.award .face { width: 2.1em; height: 2.1em; }
+.rs__cup { display: flex; align-items: center; gap: 0.8em; animation: rise-in 0.35s 0.9s ease-out backwards; }
+.rs__cup > .ic { width: 1.8em; height: 1.8em; color: #e59a00; }
+.rs__standings { display: flex; flex-wrap: wrap; gap: 0.1em 0.9em; }
+.rs__standings > span { display: inline-flex; align-items: center; gap: 0.3em; }
+.rs__standings .face { width: 1.4em; height: 1.4em; }
+.rs__mine { font-weight: 800; text-decoration: underline; text-decoration-color: var(--go); text-decoration-thickness: 0.2em; text-underline-offset: 0.2em; }
+.rs__actions { position: absolute; right: 1.6em; bottom: 3.9em; width: 34em; display: flex; gap: 0.7em; }
+.rs__actions .btn--go { flex: 1; }
+.rs__actions .btn:not(.btn--go) { background: var(--panel); }
+.results .hints { position: absolute; right: 1.9em; bottom: 1.3em; }

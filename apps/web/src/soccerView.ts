@@ -1,5 +1,5 @@
 import type { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
@@ -9,13 +9,14 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import { BALL_RADIUS, GOAL_HALF, GRAVITY, NET_X, PITCH_HALF } from '@starlight/party-sim';
+import { BALL_RADIUS, GOAL_HALF, NET_X, PITCH_HALF } from '@starlight/party-sim';
 import { TEAM_HEX } from './palette';
 import type { Playable } from './playable';
+import type { Fx } from './scene/fx';
+import { matte } from './scene/shapes';
 
 const POST_H = 2;
 const BOARD_H = 0.42;
-const CONFETTI = 28;
 
 export interface SoccerView {
   render(game: Playable, dt: number): void;
@@ -23,21 +24,13 @@ export interface SoccerView {
   goal(team: number): void;
 }
 
-const flat = (scene: Scene, name: string, c: Color3, glow = 0, alpha = 1): StandardMaterial => {
-  const m = new StandardMaterial(name, scene);
-  m.diffuseColor = c;
-  m.emissiveColor = c.scale(glow);
-  m.specularColor = Color3.Black();
-  m.alpha = alpha;
-  return m;
-};
+const flat = matte;
 
 /** A white ball with dark patches, as one node of two meshes. Shared with the launcher. */
 export function createFootball(scene: Scene, radius: number, shadows?: ShadowGenerator): TransformNode {
   const node = new TransformNode('football', scene);
   const skin = CreateSphere('footballSkin', { diameter: radius * 2, segments: 20 }, scene);
   const white = flat(scene, 'footballWhite', new Color3(0.97, 0.97, 0.95), 0.12);
-  white.specularColor = new Color3(0.25, 0.25, 0.25);
   skin.material = white;
   skin.parent = node;
   shadows?.addShadowCaster(skin);
@@ -62,7 +55,7 @@ export function createFootball(scene: Scene, radius: number, shadows?: ShadowGen
 }
 
 /** Everything the football game adds to the arena: the ball, two goals, the boards, the lines. Made once per scene, shown in that game only. */
-export function createSoccerView(scene: Scene, shadows: ShadowGenerator): SoccerView {
+export function createSoccerView(scene: Scene, shadows: ShadowGenerator, fx: Fx): SoccerView {
   const field = new TransformNode('pitch', scene);
   const line = flat(scene, 'pitchLine', new Color3(1, 1, 1), 0.5, 0.85);
   const board = flat(scene, 'pitchBoard', new Color3(0.93, 0.97, 1), 0.25, 0.5);
@@ -100,13 +93,7 @@ export function createSoccerView(scene: Scene, shadows: ShadowGenerator): Soccer
   }
   const ball = createFootball(scene, BALL_RADIUS, shadows);
   ball.rotationQuaternion = Quaternion.Identity();
-  const paper = TEAM_HEX.map((h, k) => flat(scene, `paper${k}`, Color3.FromHexString(h), 0.6));
-  const bits = Array.from({ length: CONFETTI }, (_, k) => {
-    const m = CreateBox(`paper${k}`, { width: 0.26, height: 0.03, depth: 0.18 }, scene);
-    m.isPickable = false;
-    m.setEnabled(false);
-    return { m, v: Vector3.Zero() };
-  });
+  const paper = TEAM_HEX.map((h) => [h, h, '#ffffff', '#ffd23c'].map((c) => Color3.FromHexString(c)));
   field.setEnabled(false);
   ball.setEnabled(false);
   const axis = new Vector3();
@@ -117,13 +104,8 @@ export function createSoccerView(scene: Scene, shadows: ShadowGenerator): Soccer
   return {
     goal(team) {
       const x = team === 0 ? PITCH_HALF : -PITCH_HALF;
-      bits.forEach((b, k) => {
-        b.m.material = k % 4 === 0 ? white : paper[team];
-        b.m.position.set(x, 1.2, ((k / CONFETTI) * 2 - 1) * GOAL_HALF);
-        const out = 1.5 + ((k * 37) % 10) * 0.5;
-        b.v.set(-Math.sign(x) * out, 6 + ((k * 53) % 10) * 0.55, (((k * 29) % 10) - 4.5) * 0.7);
-        b.m.setEnabled(true);
-      });
+      for (const z of [-GOAL_HALF, 0, GOAL_HALF]) fx.burst({ kind: 'bit', x, y: 1.2, z, count: 24, colors: paper[team], speed: 6, up: 13, size: 0.34, life: 1.9, gravity: 11, drag: 0.9, flat: true });
+      fx.ring(x, 0.3, 0, paper[team][0], 3.4, 0.6);
     },
     render(game, dt) {
       const at = game.ball;
@@ -142,14 +124,6 @@ export function createSoccerView(scene: Scene, shadows: ShadowGenerator): Soccer
         lastX = at.x;
         lastZ = at.z;
         ball.position.set(at.x, BALL_RADIUS, at.z);
-      }
-      for (const b of bits) {
-        if (!b.m.isEnabled()) continue;
-        b.v.y -= GRAVITY * 0.45 * dt;
-        b.m.position.addInPlaceFromFloats(b.v.x * dt, b.v.y * dt, b.v.z * dt);
-        b.m.rotation.x += dt * 8;
-        b.m.rotation.y += dt * 5;
-        if (b.m.position.y < -6) b.m.setEnabled(false);
       }
     },
   };

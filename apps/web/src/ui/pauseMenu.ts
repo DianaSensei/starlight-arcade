@@ -7,16 +7,16 @@ export class PauseMenu {
   private open = false;
 
   constructor(onLeave: () => void, leaveLabel: () => string) {
-    const card = h('div', { cls: 'panel pause__card' });
+    const card = h('div', { cls: 'card pause__card' });
     this.el.append(card);
     this.el.style.display = 'none';
     this.fill = () => {
       card.replaceChildren(
-        h('div', { cls: 'pause__title', text: 'Tạm dừng' }),
-        h('div', { cls: 'pause__sub', text: 'Trận vẫn tiếp tục trong lúc bạn xem menu.' }),
-        h('button', { cls: 'btn btn--go', text: 'Tiếp tục', onclick: () => this.toggle(false) }),
-        h('button', { cls: 'btn btn--ghost', text: leaveLabel(), onclick: onLeave }),
-        hintBar([['↑↓', 'Chọn'], ['Enter', 'Xác nhận'], ['Esc', 'Tiếp tục']]),
+        h('h1', { cls: 'big pause__title', text: 'Menu' }),
+        h('p', { cls: 'soft', text: 'Ván đấu vẫn đang chạy.' }),
+        h('button', { cls: 'btn btn--go btn--big', text: 'Chơi tiếp', onclick: () => this.toggle(false) }),
+        h('button', { cls: 'btn', text: leaveLabel(), onclick: onLeave }),
+        hintBar([['↑↓', 'Chọn'], ['Enter', 'Xác nhận'], ['Esc', 'Chơi tiếp']]),
       );
       card.querySelector<HTMLElement>('.btn--go')?.focus();
     };

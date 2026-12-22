@@ -1,0 +1,92 @@
+/* The screen while a round is on */
+.hud__left { position: absolute; top: 1.2em; left: 1.4em; display: flex; gap: 0.6em; align-items: center; }
+.hud__menu { background: var(--panel); }
+.hud__game { padding: 0.42em 1em 0.42em 0.7em; display: flex; align-items: center; gap: 0.6em; }
+.hud__game > .ic { width: 1.6em; height: 1.6em; }
+.hud__name { font-size: 1.18em; }
+.hud__sub { font-size: 0.86em; }
+
+/* The clock, or the score of the two teams around it */
+.hud__top { position: absolute; top: 1.2em; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.45em; }
+.hud__clock { padding: 0.15em 1.1em; display: flex; align-items: center; gap: 0.5em; font-size: 1.05em; }
+.hud__clock > .ic { width: 1.45em; height: 1.45em; color: var(--soft); }
+.hud__time { font-size: 2.35em; min-width: 1.9em; text-align: center; }
+.hud__clock--hot { background: var(--hot); color: #fff; animation: beat 1s ease-in-out infinite; }
+.hud__clock--hot > .ic { color: #fff; }
+@keyframes beat { 50% { transform: scale(1.05); } }
+.hud__goals { align-self: stretch; display: grid; place-items: center; min-width: 1.6em; font-size: 2em; color: #fff; border-radius: 0.4em; margin: 0.12em 0; }
+.hud__clock:has(.hud__goals) { padding: 0.12em 0.35em; }
+.hud__clock:has(.hud__goals) > .ic { display: none; }
+.hud__note { background: var(--ink); color: var(--panel); border-radius: 9em; padding: 0.08em 0.9em; font-size: 0.9em; font-weight: 700; }
+.hud__event { display: flex; align-items: center; gap: 0.6em; padding: 0.3em 1em; border-radius: 9em; background: var(--ec); color: var(--ei); font-weight: 800; animation: drop-in 0.25s ease-out; box-shadow: var(--drop); }
+.hud__wind { width: 1.2em; height: 1.2em; }
+.meter { width: 5em; height: 0.42em; border-radius: 9em; background: rgba(35, 42, 85, 0.22); overflow: hidden; }
+.meter__fill { display: block; height: 100%; background: currentColor; border-radius: 9em; }
+
+/* Who is ahead, or who is still in */
+.hud__board { position: absolute; top: 1.2em; right: 1.4em; min-width: 13.5em; padding: 0.45em; display: flex; flex-direction: column; }
+.score { display: flex; align-items: center; gap: 0.5em; padding: 0.06em 0.6em; border-radius: 0.6em; }
+.score .face { width: 1.7em; height: 1.7em; }
+.score__place { width: 0.8em; color: var(--soft); }
+.score__name { flex: 1; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.score__value { display: inline-flex; align-items: center; gap: 0.3em; font-weight: 800; }
+.score__value .ic { width: 0.95em; height: 0.95em; }
+.score__value [data-icon='star'] { color: #e59a00; }
+.score--me { background: var(--go); }
+.score--me .score__place { color: inherit; }
+.score--out { opacity: 0.5; }
+.score--out .score__name { text-decoration: line-through; }
+
+/* The news: who shoved whom, who fell */
+.hud__feed { position: absolute; right: 1.4em; display: flex; flex-direction: column; gap: 0.35em; align-items: flex-end; }
+.feed { display: flex; align-items: center; gap: 0.35em; padding: 0.02em 0.8em 0.02em 0.35em; border-radius: 9em; background: var(--panel); box-shadow: var(--drop); font-weight: 700; font-size: 0.95em; animation: slide-in 0.2s ease-out; white-space: nowrap; }
+.feed .face { width: 1.7em; height: 1.7em; }
+.feed > .ic { color: var(--hot); margin: 0 0.15em; }
+.feed--shove { opacity: 0.86; }
+.feed--shove > .ic, .feed--bomb > .ic { color: var(--soft); }
+.feed--mine { background: var(--go); }
+.feed--goal { background: var(--ink); color: var(--panel); }
+.feed--goal > .ic { color: inherit; }
+.feed__note { font-weight: 600; }
+@keyframes slide-in { from { transform: translateX(1.4em); opacity: 0; } }
+
+/* This player: how they are doing, and what they can do */
+.hud__bottom { position: absolute; left: 1.4em; bottom: 1.3em; display: flex; flex-direction: column; align-items: flex-start; gap: 0.7em; }
+.hud__self { display: flex; align-items: center; gap: 1.3em; }
+.hud__me { display: flex; align-items: center; gap: 0.7em; padding: 0.35em 1.1em 0.35em 0.6em; }
+.hud__me .face { width: 2.9em; height: 2.9em; }
+.hud__metitle { font-size: 1.25em; }
+.hud__keys { display: flex; gap: 0.9em; }
+.key { position: relative; width: 3.3em; height: 3.3em; border-radius: 50%; display: grid; place-items: center; box-shadow: var(--drop); background: conic-gradient(var(--kc) calc(var(--ready, 1) * 360deg), var(--panel-2) 0); color: var(--ki); }
+.key::before { content: ''; position: absolute; inset: 0.32em; border-radius: 50%; background: var(--panel); }
+.key > .ic { position: relative; width: 1.75em; height: 1.75em; color: var(--soft); }
+.key kbd { position: absolute; bottom: -0.75em; font-size: 0.78em; white-space: nowrap; }
+.key--push { --kc: var(--go); --ki: var(--go-ink); }
+.key--dash { --kc: var(--cool); --ki: #fff; }
+.key--ready::before { background: var(--kc); }
+.key--ready > .ic { color: var(--ki); }
+.hud__power { display: flex; align-items: center; gap: 0.5em; padding: 0.25em 0.9em; border-radius: 9em; background: var(--pc); color: var(--pi); font-weight: 800; box-shadow: var(--drop); animation: pop-in 0.2s ease-out; }
+.hud__hint { position: absolute; bottom: 1.3em; left: 50%; transform: translateX(-50%); background: var(--panel); border-radius: 9em; padding: 0.2em 1.1em; font-weight: 700; box-shadow: var(--drop); transition: opacity 0.4s; }
+.hud__hint--off { opacity: 0; }
+.hud__net { position: absolute; right: 1.6em; bottom: 1.1em; font-size: 0.8em; font-weight: 700; opacity: 0.72; }
+.hud__net--bad { opacity: 1; background: var(--hot); color: #fff; padding: 0.2em 0.9em; border-radius: 9em; }
+
+/* The middle: 3, 2, 1, and a word when something big happens */
+.hud__banner { width: max-content; padding: 0.3em 1.2em; font-size: 1.35em; font-weight: 800; background: var(--ink); color: var(--panel); border-radius: 0.8em; text-align: center; max-width: 34em; box-shadow: var(--drop); }
+/* The rule before the start: below the row of the game's name and the board, which it would cover. */
+.hud__banner--first { background: var(--panel); color: var(--ink); margin-top: 3em; }
+.hud__banner:empty { display: none; }
+.hud__count { position: absolute; top: 30%; width: 100%; text-align: center; font-size: 11em; font-weight: 800; line-height: 1; color: #fff; -webkit-text-stroke: 0.09em var(--ink); paint-order: stroke fill; }
+.hud__count.pop { animation: count 0.9s cubic-bezier(0.2, 1.3, 0.4, 1); }
+@keyframes count { from { transform: scale(1.7); opacity: 0; } 30% { transform: none; opacity: 1; } }
+
+/* Names over the beans */
+.plates { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.plate { position: absolute; left: 0; top: 0; padding: 0 0.6em; border-radius: 9em; background: rgba(255, 250, 240, 0.9); font-size: 0.86em; font-weight: 700; line-height: 1.45; white-space: nowrap; will-change: transform; }
+.plate__name { display: inline-block; max-width: 8em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.plate--me { background: var(--go); color: var(--go-ink); font-size: 0.98em; }
+.plate--t0 { box-shadow: inset 0 0 0 0.14em var(--team-0); }
+.plate--t1 { box-shadow: inset 0 0 0 0.14em var(--team-1); }
+.plate__pop { position: absolute; left: 50%; bottom: 90%; font-size: 1.5em; font-weight: 800; color: #fff; -webkit-text-stroke: 0.22em var(--ink); paint-order: stroke fill; animation: float-up 0.9s ease-out forwards; }
+.plate__pop--bad { color: #ff8a86; }
+@keyframes float-up { from { transform: translate(-50%, 0.5em) scale(0.6); opacity: 0; } 25% { transform: translate(-50%, 0) scale(1.1); opacity: 1; } 70% { opacity: 1; } to { transform: translate(-50%, -1em); opacity: 0; } }

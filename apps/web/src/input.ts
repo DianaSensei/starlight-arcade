@@ -34,11 +34,10 @@ export class Keyboard {
       if (e.code === 'Space') this.shovePending = true;
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.dashPending = true;
       if (e.code === 'Escape') this.onEscape();
-      // A focused button or text field handles Enter and digits itself.
-      const t = e.target;
-      if (t instanceof HTMLInputElement || t instanceof HTMLButtonElement) return;
-      if (e.code === 'KeyR' || e.code === 'Enter') this.onRestart();
+      // A text field keeps digits, a focused button answers Enter itself.
+      if (e.target instanceof HTMLInputElement) return;
       if (/^Digit[1-9]$/.test(e.code)) this.onDigit(Number(e.code.slice(5)) - 1);
+      if (!typing && (e.code === 'KeyR' || e.code === 'Enter')) this.onRestart();
     };
     const ku = (e: KeyboardEvent) => {
       this.down.delete(e.code);

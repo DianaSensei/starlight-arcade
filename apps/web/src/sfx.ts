@@ -125,6 +125,12 @@ export class Sfx {
     else this.tone(200, 500, 0.8, 0.05, 'sawtooth');
   }
 
+  /** The podium: a fanfare for the winner, two calm notes for everybody else. */
+  results(won: boolean): void {
+    if (won) [523, 523, 523, 698, 880, 1047].forEach((f, i) => this.tone(f, f * 1.01, i > 2 ? 0.34 : 0.12, 0.09, 'square', [0, 0.12, 0.24, 0.36, 0.52, 0.68][i]));
+    else [523, 659].forEach((f, i) => this.tone(f, f, 0.4, 0.07, 'triangle', i * 0.16));
+  }
+
   /** The logo lands. */
   chime(): void {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.5, 0.07, 'sine', i * 0.09));

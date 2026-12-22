@@ -80,6 +80,16 @@ export interface RenderBody {
   team: number;
 }
 
+/** How a player has done in this room. */
+export interface PersonRecord {
+  wins: number;
+  rounds: number;
+  /** Wins in a row, up to now. */
+  streak: number;
+  /** Their round trip, ms, or null while it is not known. */
+  pingMs: number | null;
+}
+
 export interface RenderState {
   status: ConnStatus;
   me: string | null;
@@ -90,6 +100,8 @@ export interface RenderState {
   bodies: RenderBody[];
   tiles: Tile[];
   roster: RosterEntry[];
+  /** Records by player id. */
+  people: ReadonlyMap<string, PersonRecord>;
   placements: Placement[];
   rttMs: number;
   /** Estimated server tick now. */
@@ -196,6 +208,7 @@ export class PartyClient {
   private token: string | null = null;
   private snaps: Snap[] = [];
   private events: RoundEvent[] = [];
+  private people: ReadonlyMap<string, PersonRecord> = new Map();
   private seq = 0;
   private pending: WireInput[] = [];
   private predicted: Body | null = null;
@@ -306,6 +319,7 @@ export class PartyClient {
     if (m.t === 'welcome') this.onWelcome(m);
     else if (m.t === 'snap') this.onSnap(m);
     else if (m.t === 'pong') this.onPong(m);
+    else if (m.t === 'people') this.people = new Map(m.list.map(([id, wins, rounds, streak, ping]) => [id, { wins, rounds, streak, pingMs: ping > 0 ? ping : null }]));
     else if (m.t === 'error') {
       this.lastError = m.code;
       if (m.code === 'version') this.status = 'closed';
@@ -334,7 +348,7 @@ export class PartyClient {
   }
 
   private sendPing(): void {
-    this.send({ t: 'ping', c: this.opts.now() });
+    this.send({ t: 'ping', c: this.opts.now(), ...(this.rtt > 0 ? { rtt: Math.round(this.rtt) } : {}) });
   }
 
   private onPong(m: Extract<ServerMessage, { t: 'pong' }>): void {
@@ -546,7 +560,7 @@ export class PartyClient {
     const now = this.opts.now();
     const est = this.serverTickAt(now);
     const last = this.snaps[this.snaps.length - 1];
-    const empty: RenderState = { status: this.status, me: this.me, spectator: this.spectator(), phase: 'lobby', leftTicks: 0, bodies: [], tiles: this.tiles, roster: [], placements: [], rttMs: this.rtt, serverTick: est, game: 'collapse', host: false, stars: [], items: [], event: { kind: 0, left: 0, dir: 0 }, bombLeft: 0, ball: null, goals: [0, 0], map: { layout: 0, floor: 0 }, cup: { done: 0, total: 0 }, roundTick: 0 };
+    const empty: RenderState = { status: this.status, me: this.me, spectator: this.spectator(), phase: 'lobby', leftTicks: 0, bodies: [], tiles: this.tiles, roster: [], people: this.people, placements: [], rttMs: this.rtt, serverTick: est, game: 'collapse', host: false, stars: [], items: [], event: { kind: 0, left: 0, dir: 0 }, bombLeft: 0, ball: null, goals: [0, 0], map: { layout: 0, floor: 0 }, cup: { done: 0, total: 0 }, roundTick: 0 };
     if (!last) return empty;
     const renderTick = est - this.interpDelayTicks;
     const names = new Map(last.roster.map((r) => [r.id, r.name]));

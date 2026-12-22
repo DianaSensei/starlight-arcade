@@ -1,6 +1,8 @@
-import { type Ball, FLOOR_NAMES, FLOORS, LAYOUT_NAMES, LAYOUTS, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, clockTicks, TICK_HZ, type GameId, type Input, type Item, type RoundEvent, type Star, type Tile } from '@starlight/party-sim';
+import { type Ball, FLOOR_NAMES, GAME_IDS, FLOORS, LAYOUT_NAMES, LAYOUTS, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, clockTicks, TICK_HZ, type GameId, type Input, type Item, type RoundEvent, type Star, type Tile } from '@starlight/party-sim';
 import type { PartyClient, RenderState } from '@starlight/party-net';
-import { gameInfo, GoalMemory, resultRows, resultTitle, type PlayerView, type RoundView } from './games';
+import { gameInfo, GoalMemory, type PlayerView, type RoundView } from './games';
+import { feedLines, resultsOf } from './present';
+import { RoundLog } from './roundLog';
 import type { DrawBody, HubState, HudState, LiveEvent, Playable, PlayerRow, ResultsState, Screen } from './playable';
 
 export interface OnlineOptions {
@@ -23,7 +25,13 @@ export class OnlineGame implements Playable {
   private phase: RenderState['phase'] = 'lobby';
   private notices: string[] = [];
   private readonly goals = new GoalMemory();
+  /** What happened in the round so far. */
+  readonly log = new RoundLog();
+  /** Cup points before the round, to show what it added. */
+  private ptsBefore = new Map<string, number>();
   private known = new Map<string, string>();
+  /** Every id this player had here: a new one comes with each reconnection. */
+  private readonly mine = new Set<string>();
   private knownGame: GameId | null = null;
   private knownStatus: RenderState['status'] = 'connecting';
   private resultsAtTick = -1;
@@ -89,6 +97,8 @@ export class OnlineGame implements Playable {
     const fresh = s.phase !== this.phase && (s.phase === 'countdown' || s.phase === 'lobby');
     if (ids !== this.ids || fresh) this.generation++;
     this.ids = ids;
+    if (s.phase === 'countdown' && this.phase !== 'countdown') this.log.reset();
+    if (s.phase === 'countdown' || s.phase === 'playing') this.ptsBefore = new Map(s.roster.map((r) => [r.id, r.pts]));
     if (s.phase === 'results' && this.phase !== 'results') this.resultsAtTick = s.serverTick;
     this.phase = s.phase;
     if (s.phase === 'results') this.latched = this.buildResults();
@@ -98,24 +108,31 @@ export class OnlineGame implements Playable {
 
   /** Turns changes in the room into short messages. */
   private watch(s: RenderState): void {
+    if (s.me) this.mine.add(s.me);
     const now = new Map(s.roster.map((r) => [r.id, r.name]));
     if (this.known.size > 0 || s.roster.length > 1) {
       for (const [id, name] of now) if (!this.known.has(id) && id !== s.me) this.notices.push(`${name} vào phòng`);
-      for (const [id, name] of this.known) if (!now.has(id)) this.notices.push(`${name} rời phòng`);
+      for (const [id, name] of this.known) if (!now.has(id) && !this.mine.has(id)) this.notices.push(`${name} rời phòng`);
     }
     this.known = now;
-    if (this.knownGame !== null && s.game !== this.knownGame && s.phase === 'lobby') this.notices.push(`Chủ phòng chọn «${gameInfo(s.game).name}»`);
+    // In a cup the next game comes by itself, and the results say which.
+    const picked = this.knownGame !== null && s.game !== this.knownGame && s.phase === 'lobby' && s.cup.done === 0;
+    if (picked) this.notices.push(`Chủ phòng chọn «${gameInfo(s.game).name}»`);
     this.knownGame = s.game;
     if (s.status !== this.knownStatus) {
-      if (s.status === 'reconnecting') this.notices.push('Mất kết nối, đang nối lại…');
-      else if (s.status === 'online' && this.knownStatus === 'reconnecting') this.notices.push('Đã nối lại');
+      if (s.status === 'reconnecting') {
+        this.notices.push('Mất kết nối, đang nối lại…');
+        this.log.miss();
+      } else if (s.status === 'online' && this.knownStatus === 'reconnecting') this.notices.push('Đã nối lại');
       this.knownStatus = s.status;
     }
   }
 
   takeEvents(): RoundEvent[] {
     const events = this.client.takeEvents();
-    this.goals.note(events, this.state.roundTick / TICK_HZ);
+    const sec = this.state.roundTick / TICK_HZ;
+    this.goals.note(events, sec);
+    if (this.state.phase === 'playing' || events.length > 0) this.log.note(events, sec, this.state.bodies);
     return events;
   }
 
@@ -165,6 +182,7 @@ export class OnlineGame implements Playable {
       goal: this.goals.view(s.roundTick / TICK_HZ, (id) => players.find((p) => p.id === id)?.name ?? ''),
       placements: s.placements,
       spectator: s.spectator,
+      myKos: s.me ? this.log.tally(s.me).kos : 0,
     };
   }
 
@@ -183,6 +201,10 @@ export class OnlineGame implements Playable {
       bot: bots.has(r.name),
       colorIndex: r.spectator ? -1 : (r.color ?? color++),
       pts: r.pts,
+      wins: s.people.get(r.id)?.wins ?? 0,
+      rounds: s.people.get(r.id)?.rounds ?? 0,
+      streak: s.people.get(r.id)?.streak ?? 0,
+      pingMs: bots.has(r.name) ? null : (s.people.get(r.id)?.pingMs ?? null),
     }));
     const playing = players.filter((p) => !p.spectator && !p.away);
     const me = s.roster.find((r) => r.id === s.me);
@@ -214,9 +236,11 @@ export class OnlineGame implements Playable {
       game: s.game,
       phase: s.phase === 'countdown' ? 'countdown' : 'playing',
       countdown: s.leftTicks / TICK_HZ,
-      title: def.top(v),
-      boardTitle: def.boardTitle,
+      top: def.top(v),
       board: def.board(v),
+      standing: s.spectator ? null : def.standing(v),
+      feed: feedLines(def, this.log, v),
+      round: s.cup.total > 0 ? `Vòng ${Math.min(s.cup.total, s.cup.done + 1)}/${s.cup.total}` : '',
       banner: s.phase === 'countdown' ? def.intro?.(v) || def.blurb : def.banner(v),
       shoveReady: me ? 1 - me.shoveCooldown / SHOVE_COOLDOWN_TICKS : 1,
       dashReady: me ? 1 - me.dashCooldown / DASH_COOLDOWN_TICKS : 1,
@@ -238,14 +262,10 @@ export class OnlineGame implements Playable {
 
   private buildResults(): ResultsState {
     const s = this.state;
-    const def = gameInfo(s.game);
-    const v = this.roundView();
-    const t = resultTitle(v);
+    const parts = resultsOf(gameInfo(s.game), this.roundView(), this.log);
+    if (s.cup.total > 0) for (const r of parts.rows) r.gained = Math.max(0, (s.roster.find((q) => q.id === r.id)?.pts ?? 0) - (this.ptsBefore.get(r.id) ?? 0));
     return {
-      game: s.game,
-      title: t.title,
-      subtitle: t.subtitle,
-      rows: resultRows(def, v),
+      ...parts,
       canAgain: false,
       canContinue: true,
       cup:
@@ -254,6 +274,7 @@ export class OnlineGame implements Playable {
               done: s.cup.done,
               total: s.cup.total,
               final: s.cup.done >= s.cup.total,
+              next: s.cup.done >= s.cup.total ? null : GAME_IDS[(GAME_IDS.indexOf(s.game) + 1) % GAME_IDS.length],
               standings: s.roster
                 .filter((r) => !r.spectator)
                 .map((r) => ({ name: r.name, pts: r.pts, color: r.color, me: r.id === s.me }))

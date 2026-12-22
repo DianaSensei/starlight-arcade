@@ -9,7 +9,7 @@
 import { GAME_IDS, type GameId, type Placement, type RoundEvent } from '@starlight/party-sim';
 
 /** Bumped on any incompatible change. A server refuses a client with a different number. */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 /** Longest raw client message the server will parse, in UTF-16 units. */
 export const MAX_CLIENT_MESSAGE_CHARS = 1024;
 /** The server sends a snapshot every this many ticks. */
@@ -45,7 +45,8 @@ export type ClientMessage =
   | { t: 'away'; on: boolean }
   /** `seen`: the server tick the client was showing for other players when it sent this (for lag compensation). */
   | { t: 'input'; ins: WireInput[]; seen: number }
-  | { t: 'ping'; c: number };
+  /** `rtt`: the round trip this client measured last, ms, for the others to see. */
+  | { t: 'ping'; c: number; rtt?: number };
 
 /** Players in the room, in join order. */
 export interface RosterEntry {
@@ -75,6 +76,10 @@ export interface PublicRoomInfo {
 }
 
 export const BEAN_COLOR_COUNT = 8;
+/** The highest round trip shown to others, ms. */
+export const PING_SHOWN_MAX = 2000;
+/** How a player has done in this room: [id, rounds won, rounds played, wins in a row, round trip in ms (0: not known yet)]. */
+export type WirePerson = [string, number, number, number, number];
 /** The lengths a cup can have (0 is none). */
 export const CUP_ROUNDS: readonly number[] = [0, 3, 5];
 
@@ -124,6 +129,8 @@ export type ServerMessage =
       /** Present once a round is over. */
       place?: Placement[];
     }
+  /** Everybody's record in this room. Sent on joining and when it changes, at most once a second. */
+  | { t: 'people'; list: WirePerson[] }
   | { t: 'pong'; c: number; tick: number }
   | { t: 'error'; code: ErrorCode; msg: string };
 
@@ -166,7 +173,8 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     case 'away':
       return typeof m.on === 'boolean' ? { t: m.t, on: m.on } : null;
     case 'ping':
-      return isNum(m.c) ? { t: 'ping', c: m.c } : null;
+      if (!isNum(m.c)) return null;
+      return { t: 'ping', c: m.c, ...(isNum(m.rtt) ? { rtt: Math.max(0, Math.min(PING_SHOWN_MAX, Math.round(m.rtt))) } : {}) };
     case 'input': {
       if (!Array.isArray(m.ins) || m.ins.length === 0 || m.ins.length > MAX_INPUTS_PER_MESSAGE || !isNum(m.seen)) return null;
       const ins: WireInput[] = [];
@@ -211,6 +219,10 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       for (const r of m.roster) if (!isObj(r) || typeof r.id !== 'string' || typeof r.name !== 'string') return null;
       return m as unknown as ServerMessage;
     }
+    case 'people':
+      if (!Array.isArray(m.list)) return null;
+      for (const p of m.list) if (!Array.isArray(p) || p.length !== 5 || typeof p[0] !== 'string' || !p.slice(1).every(isNum)) return null;
+      return m as unknown as ServerMessage;
     case 'pong':
       return isNum(m.c) && isNum(m.tick) ? (m as unknown as ServerMessage) : null;
     case 'error':

@@ -1,0 +1,114 @@
+/*
+ * The look of the whole interface: a bright toy playground. Colours, sizes and building blocks live here; every screen
+ * has a file of its own next to this one, and none of them changes what another one says.
+ */
+:root {
+  --ink: #232a55;
+  --soft: #636a96;
+  --panel: #fffaf0;
+  --panel-2: #f1e9d8;
+  --panel-3: #e6dcc6;
+  --line: rgba(35, 42, 85, 0.14);
+  --go: #ffc42e;
+  --go-ink: #3a2600;
+  --hot: #e8434a;
+  --cool: #2478dc;
+  --good: #1b8f4c;
+  --team-0: #ff4f45;
+  --team-1: #2f86ff;
+  --r: 1.1em;
+  --r-s: 0.7em;
+  --drop: 0 0.28em 0 rgba(35, 42, 85, 0.17);
+  --font: 'Baloo 2 Variable', system-ui, sans-serif;
+}
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink);
+  font-family: var(--font);
+  /* Everything is sized in em, so the whole interface grows with the screen and reads from the sofa. */
+  font-size: clamp(12.5px, min(1.3vw, 2.15vh), 24px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+#ui .screen { position: absolute; inset: 0; }
+/* No weight of its own (`:where`), so any class below can say otherwise. */
+:where(#ui) :is(button, input) { font: inherit; color: inherit; }
+:where(#ui) :is(h1, h2, p) { margin: 0; font-size: inherit; }
+#ui :is(button, input):focus { outline: none; }
+#ui :is(button, input, [tabindex='0']):focus-visible { outline: 0.2em solid var(--ink); outline-offset: 0.16em; }
+.big { font-weight: 800; line-height: 1.05; }
+.soft { color: var(--soft); }
+.num { font-variant-numeric: tabular-nums; }
+.ic { width: 1.15em; height: 1.15em; flex: none; fill: currentColor; vertical-align: -0.2em; }
+
+/* Building blocks */
+.card { background: var(--panel); border-radius: var(--r); box-shadow: var(--drop); padding: 0.8em 1em; box-sizing: border-box; }
+.row { display: flex; gap: 0.6em; align-items: center; }
+.row--wrap { flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.btn {
+  pointer-events: auto; cursor: pointer; border: 0; border-radius: var(--r-s); background: var(--panel-2); padding: 0.55em 1em; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; white-space: nowrap; box-shadow: var(--drop); transition: transform 0.08s, background 0.12s;
+}
+.btn:hover:not(:disabled) { background: var(--panel-3); }
+.btn:active:not(:disabled) { transform: translateY(0.18em); box-shadow: 0 0.1em 0 rgba(35, 42, 85, 0.17); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn--go { background: var(--go); color: var(--go-ink); font-weight: 800; }
+.btn--go:hover:not(:disabled) { background: #ffd052; }
+.btn--big { font-size: 1.6em; padding: 0.5em 1.2em; border-radius: 0.75em; }
+.btn--icon { width: 2.6em; height: 2.6em; padding: 0; border-radius: 0.85em; }
+.btn--on { background: var(--ink); color: var(--panel); }
+.btn--on:hover:not(:disabled) { background: var(--ink); }
+.tag { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.12em 0.65em; border-radius: 9em; background: var(--panel-2); font-size: 0.86em; font-weight: 700; white-space: nowrap; }
+.segs { display: flex; gap: 0.25em; padding: 0.25em; background: var(--panel-2); border-radius: var(--r-s); flex: none; }
+.seg { pointer-events: auto; cursor: pointer; border: 0; background: transparent; border-radius: calc(var(--r-s) * 0.75); padding: 0.3em 0.8em; font-weight: 700; white-space: nowrap; }
+.seg:hover:not(:disabled) { background: var(--panel-3); }
+.seg:disabled { cursor: default; }
+.seg--on { background: var(--go); color: var(--go-ink); }
+.input { pointer-events: auto; width: 100%; box-sizing: border-box; padding: 0.5em 0.8em; border-radius: var(--r-s); border: 0.14em solid var(--line); background: #fff; font-weight: 700; user-select: text; }
+.input:focus { border-color: var(--ink); }
+#ui .input:focus-visible { outline: none; box-shadow: 0 0 0 0.16em var(--ink); }
+.input::placeholder { color: #9298bb; }
+.input--code { text-transform: uppercase; letter-spacing: 0.16em; }
+.empty { color: var(--soft); padding: 0.6em 0.2em; }
+.toggle { pointer-events: auto; cursor: pointer; width: 3.1em; height: 1.75em; border-radius: 9em; border: 0; background: #c9c3b4; position: relative; padding: 0; flex: none; }
+.toggle--on { background: var(--good); }
+.toggle__knob { position: absolute; top: 0.2em; left: 0.2em; width: 1.35em; height: 1.35em; border-radius: 50%; background: #fff; transition: left 0.12s; }
+.toggle--on .toggle__knob { left: 1.55em; }
+
+/* The portrait of a bean: a picture of the 3D one (see portraits.ts). The size is that of the text. */
+.face { display: inline-block; width: 1.8em; height: 1.8em; flex: none; background-position: center; background-size: contain; background-repeat: no-repeat; }
+
+/* Cover of a game: its colours and its icon */
+.cover { display: grid; place-items: center; color: #fff; border-radius: var(--r-s); position: relative; overflow: hidden; }
+.cover .ic { width: 1.9em; height: 1.9em; }
+
+/* Prompts along the bottom of a menu */
+.hints { display: flex; gap: 1.2em; font-size: 0.86em; font-weight: 700; background: rgba(255, 250, 240, 0.82); border-radius: 9em; padding: 0.3em 0.9em 0.3em 0.4em; }
+.hint { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.45em; }
+kbd { font: inherit; white-space: nowrap; flex: none; font-weight: 700; background: #fff; color: var(--ink); border-radius: 0.45em; padding: 0.02em 0.55em; box-shadow: 0 0.14em 0 rgba(35, 42, 85, 0.25); }
+
+/* Short messages: top centre, clear of the people and the buttons */
+.toasts { z-index: 60; position: absolute; left: 50%; top: 1.2em; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.4em; }
+.toast { background: var(--ink); color: var(--panel); padding: 0.4em 1.1em; border-radius: 9em; animation: drop-in 0.22s ease-out; }
+/* In a round the middle of the top belongs to the clock. */
+.toasts--low { top: auto; bottom: 8.4em; }
+/* In the room it belongs to the people: the edge of the stage is free. */
+.toasts--room { top: auto; bottom: 14.5em; }
+/* After a round: under the podium, clear of the table and the buttons. */
+.toasts--podium { top: auto; bottom: 1.3em; left: 26%; }
+
+/* Pause */
+.pause { display: grid; place-items: center; background: rgba(35, 42, 85, 0.42); pointer-events: auto; z-index: 40; }
+.pause__card { width: 24em; display: flex; flex-direction: column; gap: 0.7em; text-align: center; padding: 1.4em; animation: pop-in 0.22s ease-out; }
+.pause__title { font-size: 1.9em; }
+.pause__card .hints { justify-content: center; background: none; }
+.pause__card kbd { background: var(--panel-2); }
+
+@keyframes drop-in { from { transform: translateY(-0.8em); opacity: 0; } }
+@keyframes rise-in { from { transform: translateY(1em); opacity: 0; } }
+@keyframes pop-in { from { transform: scale(0.92); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition: none !important; } }

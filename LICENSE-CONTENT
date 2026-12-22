@@ -8,3 +8,6 @@ trademarks and are not licensed under CC BY.
 
 Third-party assets, if any, are NOT covered by this license. They keep their
 own licenses.
+
+- Baloo 2 (the font of the web client): SIL Open Font License 1.1, from the npm
+  package `@fontsource-variable/baloo-2`, which carries the license text.
