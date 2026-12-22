@@ -1,8 +1,6 @@
 import type { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.js';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js';
@@ -10,13 +8,14 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { BOMB_BLAST_RADIUS, GRAVITY, TICK_HZ } from '@starlight/party-sim';
 import type { Playable } from './playable';
+import type { Fx } from './scene/fx';
+import { matte } from './scene/shapes';
 
 /** Height of the bomb over the feet of whoever holds it, m. */
 const CARRY_Y = 1.85;
 /** Seconds a passed bomb takes to fly over. */
 const FLIGHT = 0.18;
 const BLAST_TIME = 0.55;
-const DEBRIS = 16;
 
 export interface BombView {
   render(game: Playable, now: number, dt: number): void;
@@ -30,23 +29,16 @@ export interface BombView {
 export const blinkRate = (sec: number): number => (sec > 5 ? 1.2 : sec > 2.5 ? 2.5 : sec > 1 ? 5 : 9);
 
 /** The bomb of the bomb game: on its holder's head, blinking faster as the fuse burns down, and its explosion. Made once per scene. */
-export function createBombView(scene: Scene, shadows: ShadowGenerator): BombView {
-  const flat = (name: string, c: Color3, glow = 0, alpha = 1): StandardMaterial => {
-    const m = new StandardMaterial(name, scene);
-    m.diffuseColor = c;
-    m.emissiveColor = c.scale(glow);
-    m.specularColor = Color3.Black();
-    m.alpha = alpha;
-    return m;
-  };
+export function createBombView(scene: Scene, shadows: ShadowGenerator, fx: Fx): BombView {
+  const flat = (name: string, c: Color3, glow = 0, alpha = 1) => matte(scene, name, c, glow, alpha);
   const shell = flat('bombShell', new Color3(0.13, 0.13, 0.18));
-  shell.specularColor = new Color3(0.5, 0.5, 0.55);
   const brass = flat('bombCap', new Color3(0.75, 0.6, 0.3), 0.15);
   const sparkMat = flat('bombSpark', new Color3(1, 0.8, 0.25), 1);
   const ringMat = flat('bombRing', new Color3(1, 0.22, 0.12), 0.9, 0.75);
   const fireMat = flat('bombFire', new Color3(1, 0.6, 0.15), 1, 0.9);
   const waveMat = flat('bombWave', new Color3(1, 0.9, 0.6), 1, 0.8);
-  const debrisMat = flat('bombDebris', new Color3(0.35, 0.75, 0.68), 0.2);
+  const embers = ['#ff7a3c', '#ffc23c', '#3a3350', '#fff0c0'].map((h) => Color3.FromHexString(h));
+  const smoke = ['#ffffff', '#d9dbe8', '#ffd9b0'].map((h) => Color3.FromHexString(h));
 
   const root = new TransformNode('bomb', scene);
   const ball = CreateSphere('bombBall', { diameter: 0.85, segments: 18 }, scene);
@@ -68,12 +60,7 @@ export function createBombView(scene: Scene, shadows: ShadowGenerator): BombView
   fire.material = fireMat;
   const wave = CreateTorus('bombWaveM', { diameter: 2, thickness: 0.16, tessellation: 40 }, scene);
   wave.material = waveMat;
-  const debris = Array.from({ length: DEBRIS }, (_, k) => {
-    const m = CreateBox(`bombBit${k}`, { size: 0.32 }, scene);
-    m.material = debrisMat;
-    return { m, v: Vector3.Zero() };
-  });
-  for (const m of [root, ring, fire, wave, ...debris.map((d) => d.m)]) m.setEnabled(false);
+  for (const m of [root, ring, fire, wave]) m.setEnabled(false);
   for (const m of [ball, cap, spark, ring, fire, wave]) m.isPickable = false;
 
   let holder = '';
@@ -90,12 +77,8 @@ export function createBombView(scene: Scene, shadows: ShadowGenerator): BombView
       blast = 0;
       fire.position.set(x, 0.6, z);
       wave.position.set(x, 0.15, z);
-      debris.forEach((d, k) => {
-        const a = (k / DEBRIS) * Math.PI * 2;
-        const out = 3 + ((k * 37) % 10) * 0.45;
-        d.m.position.set(x, 0.2, z);
-        d.v.set(Math.sin(a) * out, 6 + ((k * 53) % 10) * 0.5, Math.cos(a) * out);
-      });
+      fx.burst({ kind: 'bit', x, y: 0.4, z, count: 34, colors: embers, speed: 9, up: 11, size: 0.34, life: 1.1, gravity: GRAVITY });
+      fx.burst({ kind: 'puff', x, y: 0.5, z, count: 22, colors: smoke, speed: 7, up: 5, size: 0.95, life: 0.9, drag: 2.6 });
     },
     render(game, now, dt) {
       const b = game.bodies.find((o) => o.carry && o.alive);
@@ -132,15 +115,6 @@ export function createBombView(scene: Scene, shadows: ShadowGenerator): BombView
         // The shock ring ends where the push ends.
         wave.scaling.set(0.3 + swell * BOMB_BLAST_RADIUS, 1, 0.3 + swell * BOMB_BLAST_RADIUS);
         waveMat.alpha = 0.85 * (1 - p);
-      }
-      for (const d of debris) {
-        const flying = on || (d.m.isEnabled() && d.m.position.y > -12);
-        d.m.setEnabled(flying);
-        if (!flying) continue;
-        d.v.y -= GRAVITY * dt;
-        d.m.position.addInPlaceFromFloats(d.v.x * dt, d.v.y * dt, d.v.z * dt);
-        d.m.rotation.x += dt * 9;
-        d.m.rotation.z += dt * 7;
       }
     },
   };

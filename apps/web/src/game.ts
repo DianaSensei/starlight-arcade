@@ -1,7 +1,9 @@
 import { type Ball, FLOOR_NAMES, LAYOUT_NAMES, type Floor, type Layout, pickFloor, pickLayout, DASH_COOLDOWN_TICKS, EVENT_DURATION_TICKS, powerTicks, createBot, createRound, DT, MAX_PLAYERS, SHOVE_COOLDOWN_TICKS, clockTicks, stepRound, wrapAngle, type Bot, type GameId, type Input, type Round, type RoundEvent } from '@starlight/party-sim';
 import { FixedStep } from './fixedStep';
 import { BEAN_HEX } from './palette';
-import { gameInfo, GoalMemory, resultRows, resultTitle, type PlayerView, type RoundView } from './games';
+import { gameInfo, GoalMemory, type PlayerView, type RoundView } from './games';
+import { feedLines, resultsOf } from './present';
+import { RoundLog } from './roundLog';
 import type { DrawBody, HubState, HudState, Playable, PlayerRow, ResultsState, Screen } from './playable';
 
 export type GamePhase = 'lobby' | 'countdown' | 'playing' | 'over';
@@ -32,12 +34,16 @@ export class LocalGame implements Playable {
   private events: RoundEvent[] = [];
   private prevBall: Ball | null = null;
   private readonly goals = new GoalMemory();
+  /** What happened in the round so far. */
+  readonly log = new RoundLog();
   private readonly clock = new FixedStep(DT);
 
   readonly ids: readonly string[];
   private readonly colors: Map<string, number>;
   private readonly myName: string;
   private bots = new Map<string, Bot>();
+  /** How everybody has done since this game was opened. */
+  private readonly records = new Map<string, { wins: number; rounds: number; streak: number }>();
 
   /** `botCount` computer players join the local one (at most MAX_PLAYERS - 1). */
   /** `lobby`: start in the hub and wait for the player to press start (otherwise the countdown starts at once). */
@@ -81,6 +87,7 @@ export class LocalGame implements Playable {
     this.countdown = COUNTDOWN_SECONDS;
     this.events = [];
     this.prevBall = null;
+    this.log.reset();
     this.clock.reset();
     this.generation++;
   }
@@ -105,10 +112,24 @@ export class LocalGame implements Playable {
       const now = stepRound(this.round, inputs);
       this.events.push(...now);
       this.goals.note(now, this.round.tick * DT);
+      this.log.note(now, this.round.tick * DT, this.round.bodies);
       if (this.round.phase === 'over') {
         this.phase = 'over';
+        this.score();
         break;
       }
+    }
+  }
+
+  /** Counts the round in everybody's record (a round alone and a draw have no winner). */
+  private score(): void {
+    const places = this.round.placements;
+    if (places.length < 2) return;
+    const decided = places.some((p) => p.place > 1);
+    for (const p of places) {
+      const r = this.records.get(p.id) ?? { wins: 0, rounds: 0, streak: 0 };
+      const won = decided && p.place === 1;
+      this.records.set(p.id, { wins: r.wins + (won ? 1 : 0), rounds: r.rounds + 1, streak: won ? r.streak + 1 : 0 });
     }
   }
 
@@ -226,6 +247,7 @@ export class LocalGame implements Playable {
       goal: this.goals.view(r.tick * DT, (id) => players.find((p) => p.id === id)?.name ?? ''),
       placements: r.placements,
       spectator: false,
+      myKos: this.log.tally(this.you).kos,
     };
   }
 
@@ -241,6 +263,8 @@ export class LocalGame implements Playable {
       bot: id !== this.you,
       colorIndex: this.colors.get(id) ?? k,
       pts: 0,
+      ...(this.records.get(id) ?? { wins: 0, rounds: 0, streak: 0 }),
+      pingMs: null,
     }));
     return {
       mode: 'local',
@@ -269,9 +293,11 @@ export class LocalGame implements Playable {
       game: this.game,
       phase: this.phase === 'countdown' ? 'countdown' : 'playing',
       countdown: this.countdown,
-      title: def.top(v),
-      boardTitle: def.boardTitle,
+      top: def.top(v),
       board: def.board(v),
+      standing: def.standing(v),
+      feed: feedLines(def, this.log, v),
+      round: '',
       banner: this.phase === 'countdown' ? def.intro?.(v) || def.blurb : def.banner(v),
       shoveReady: me ? 1 - me.shoveCooldown / SHOVE_COOLDOWN_TICKS : 1,
       dashReady: me ? 1 - me.dashCooldown / DASH_COOLDOWN_TICKS : 1,
@@ -287,10 +313,7 @@ export class LocalGame implements Playable {
   }
 
   results(): ResultsState {
-    const def = gameInfo(this.game);
-    const v = this.roundView();
-    const t = resultTitle(v);
-    return { game: this.game, title: t.title, subtitle: t.subtitle, rows: resultRows(def, v), canAgain: true, canContinue: false, cup: null };
+    return { ...resultsOf(gameInfo(this.game), this.roundView(), this.log), canAgain: true, canContinue: false, cup: null };
   }
 
   /** How far toward the next tick the clock is, for blending `prev` with the current state. */

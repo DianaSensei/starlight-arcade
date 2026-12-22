@@ -37,10 +37,9 @@ const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), [tabindex="0"]';
 const visible = (e: HTMLElement): boolean => {
   const r = e.getBoundingClientRect();
   if (r.width === 0 || r.height === 0) return false;
-  for (let n: HTMLElement | null = e; n; n = n.parentElement) {
-    const s = getComputedStyle(n);
-    if (s.display === 'none' || s.visibility === 'hidden' || s.pointerEvents === 'none') return false;
-  }
+  // Both are inherited, so the element itself knows what its parents say; one that takes the pointer again counts.
+  const s = getComputedStyle(e);
+  if (s.visibility === 'hidden' || s.pointerEvents === 'none') return false;
   return true;
 };
 

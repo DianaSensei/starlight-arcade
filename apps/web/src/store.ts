@@ -20,8 +20,10 @@ export interface RecentPlayer {
   name: string;
   /** ms since epoch. */
   lastSeen: number;
-  /** Rounds seen together. */
+  /** Times met in a room. */
   met: number;
+  /** The colour of their bean the last time, or -1. */
+  color: number;
 }
 
 export interface StorageLike {
@@ -73,7 +75,8 @@ export class LauncherStore {
     if (Array.isArray(o.recent)) {
       for (const r of o.recent.slice(0, RECENT_MAX)) {
         const q = r as Record<string, unknown>;
-        if (typeof q?.name === 'string' && typeof q.lastSeen === 'number' && typeof q.met === 'number') d.recent.push({ name: cleanTypedName(q.name), lastSeen: q.lastSeen, met: Math.max(1, Math.floor(q.met)) });
+        // Computer players of a test room used to be noted down as people.
+        if (typeof q?.name === 'string' && !/^Bot \d+$/.test(q.name) && typeof q.lastSeen === 'number' && typeof q.met === 'number') d.recent.push({ name: cleanTypedName(q.name), lastSeen: q.lastSeen, met: Math.max(1, Math.floor(q.met)), color: typeof q.color === 'number' && q.color >= 0 && q.color < 8 ? Math.floor(q.color) : -1 });
       }
     }
     if (typeof o.lastGame === 'string') d.lastGame = o.lastGame;
@@ -117,14 +120,14 @@ export class LauncherStore {
   }
 
   /** Notes the people met in a room (not the player themself). Newest first. */
-  meet(names: readonly string[], now: number): void {
+  meet(people: readonly { name: string; color: number }[], now: number): void {
     const self = this.data.profile.name;
-    for (const raw of names) {
-      const name = cleanTypedName(raw);
+    for (const p of people) {
+      const name = cleanTypedName(p.name);
       if (!name || name === self) continue;
       const i = this.data.recent.findIndex((r) => r.name === name);
       const old = i >= 0 ? this.data.recent.splice(i, 1)[0] : null;
-      this.data.recent.unshift({ name, lastSeen: now, met: (old?.met ?? 0) + 1 });
+      this.data.recent.unshift({ name, lastSeen: now, met: (old?.met ?? 0) + 1, color: p.color });
     }
     this.data.recent.length = Math.min(this.data.recent.length, RECENT_MAX);
     this.save();

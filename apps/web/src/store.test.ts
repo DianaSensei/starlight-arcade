@@ -24,11 +24,12 @@ describe('LauncherStore', () => {
 
   it('ignores damaged or hostile saved data', () => {
     expect(new LauncherStore(memory('not json')).profile.name).toBe('');
-    const bad = JSON.stringify({ profile: { name: 'x'.repeat(100), color: 99 }, settings: { quality: 'ultra', showFps: 'yes' }, recent: [{ name: 1 }, { name: 'Bo', lastSeen: 5, met: 2 }] });
+    const bad = JSON.stringify({ profile: { name: 'x'.repeat(100), color: 99 }, settings: { quality: 'ultra', showFps: 'yes' }, recent: [{ name: 1 }, { name: 'Bo', lastSeen: 5, met: 2 }, { name: 'Cy', lastSeen: 4, met: 1, color: 99 }, { name: 'Bot 2', lastSeen: 5, met: 9 }] });
     const s = new LauncherStore(memory(bad));
     expect(s.profile).toEqual({ name: 'x'.repeat(16), color: -1 });
     expect(s.settings).toEqual({ quality: 'normal', showFps: true, look: 'plaza', sound: true });
-    expect(s.recent).toEqual([{ name: 'Bo', lastSeen: 5, met: 2 }]);
+    // The computer players an older version noted down are left out.
+    expect(s.recent).toEqual([{ name: 'Bo', lastSeen: 5, met: 2, color: -1 }, { name: 'Cy', lastSeen: 4, met: 1, color: -1 }]);
   });
 
   it('works with no storage at all', () => {
@@ -40,10 +41,10 @@ describe('LauncherStore', () => {
   it('keeps the newest met players first, counts meetings, skips the player themself', () => {
     const s = new LauncherStore(null);
     s.setProfile({ name: 'An' });
-    s.meet(['Bo', 'Cy', 'An'], 10);
-    s.meet(['Bo'], 20);
+    s.meet([{ name: 'Bo', color: 1 }, { name: 'Cy', color: 2 }, { name: 'An', color: 3 }], 10);
+    s.meet([{ name: 'Bo', color: 4 }], 20);
     expect(s.recent.map((r) => r.name)).toEqual(['Bo', 'Cy']);
-    expect(s.recent[0]).toEqual({ name: 'Bo', lastSeen: 20, met: 2 });
+    expect(s.recent[0]).toEqual({ name: 'Bo', lastSeen: 20, met: 2, color: 4 });
   });
 
   it('says how long ago', () => {

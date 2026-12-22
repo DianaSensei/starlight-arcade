@@ -1,5 +1,6 @@
 import type { Ball, GameId, Input, Item, RoundEvent, Star, Tile } from '@starlight/party-sim';
-import type { BoardRow, ResultRow } from './games';
+import type { BoardRow, ResultRow, Standing, TopView } from './games';
+import type { AwardId, FeedKind } from './roundLog';
 
 /** A body ready to draw: positions already blended for this frame. */
 export interface DrawBody {
@@ -59,6 +60,12 @@ export interface PlayerRow {
   colorIndex: number;
   /** Points in the cup going on (0 outside one). */
   pts: number;
+  /** Their record in this room: rounds won, rounds played, wins in a row. */
+  wins: number;
+  rounds: number;
+  streak: number;
+  /** Their round trip, or null when there is none (a computer player, or not measured yet). */
+  pingMs: number | null;
 }
 
 /** The hub (lobby) screen. */
@@ -84,16 +91,35 @@ export interface HubState {
   cup: { done: number; total: number; canSet: boolean };
 }
 
+/** Somebody named on screen: their portrait colour, and team (-1 none). */
+export interface Who {
+  name: string;
+  color: number;
+  team: number;
+  mine: boolean;
+}
+
+/** A line of news: who did it, to whom, and a word more. */
+export interface FeedLine {
+  key: number;
+  kind: FeedKind;
+  a: Who | null;
+  b: Who | null;
+  note: string;
+}
+
 /** The in-game screen: top bar, scoreboard, hints. */
 export interface HudState {
   game: GameId;
   phase: 'countdown' | 'playing';
   /** Seconds left in the countdown. */
   countdown: number;
-  /** Top bar text for the running round. */
-  title: string;
-  boardTitle: string;
+  top: TopView;
   board: BoardRow[];
+  standing: Standing | null;
+  feed: FeedLine[];
+  /** "Vòng 2/3" in a cup, else ''. */
+  round: string;
   /** A line over the screen for this player, or ''. */
   banner: string;
   /** 0..1, how recharged the shove is, and the dash. */
@@ -118,13 +144,20 @@ export interface ResultsState {
   game: GameId;
   title: string;
   subtitle: string;
+  /** This player (or their team) won. */
+  won: boolean;
   rows: ResultRow[];
+  awards: { id: AwardId; title: string; note: string; who: Who }[];
+  /** The falls this player caused and suffered, or null when the round was not seen whole. */
+  mine: { kos: number; falls: number } | null;
+  /** Seconds the round took, when known. */
+  seconds: number | null;
   /** Local game: play the same game again. */
   canAgain: boolean;
   /** Online: the results stay until this player moves on (the button goes to the hub). */
   canContinue: boolean;
-  /** Online cup standings, best first; null outside a cup. `final` once its last round is in. */
-  cup: { done: number; total: number; final: boolean; standings: { name: string; pts: number; color: number; me: boolean }[] } | null;
+  /** Online cup standings, best first; null outside a cup. `final` once its last round is in, else `next` is the game that follows. */
+  cup: { done: number; total: number; final: boolean; next: GameId | null; standings: { name: string; pts: number; color: number; me: boolean }[] } | null;
 }
 
 /** What `main` drives, and the 3D view and the screens read: a game on this machine or one on a server. */

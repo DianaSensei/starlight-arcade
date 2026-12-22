@@ -1,49 +1,56 @@
+import type { GameId } from '@starlight/party-sim';
+import type { History } from '../../history';
 import type { LauncherStore } from '../../store';
 import { clear, h } from '../dom';
-import type { LaunchChoice, LauncherCtx, PublicRoom, Route, SheetId } from './ctx';
-import { Backdrop } from '../backdrop';
+import { face } from '../face';
 import { hintBar } from '../hints';
-import { deckPage, friendsPage, joinPage, profilePage, settingsPage } from './pages';
-import { avatar } from './parts';
+import { icon, type IconName } from '../icons';
+import type { LaunchChoice, LauncherCtx, PublicRoom, Route, SheetId } from './ctx';
+import { focusHome, homePage } from './home';
+import { friendsPage, joinPage, settingsPage } from './pages';
+import { profilePage } from './profile';
 
 export interface LauncherOptions {
   store: LauncherStore;
+  history: History;
   /** The room a shared link points to: the launcher offers it first. */
   inviteCode: string;
   rooms: () => Promise<PublicRoom[] | null>;
   toast: (t: string) => void;
   now?: () => number;
-  /** The game in focus changed (the 3D stage follows it). */
-  onFocus?: (game: import('@starlight/party-sim').GameId | null) => void;
+  /** The game in focus changed (the 3D scene follows it). */
+  onFocus?: (game: GameId) => void;
 }
 
-const SHEET_TITLE: Record<SheetId, string> = { friends: 'Bạn bè', settings: 'Cài đặt', profile: 'Hồ sơ', join: 'Vào phòng' };
+const SHEETS: Record<SheetId, { title: string; icon: IconName; page: (ctx: LauncherCtx) => HTMLElement }> = {
+  join: { title: 'Vào phòng', icon: 'code', page: joinPage },
+  friends: { title: 'Bạn bè', icon: 'friends', page: friendsPage },
+  profile: { title: 'Hồ sơ và lịch sử', icon: 'history', page: profilePage },
+  settings: { title: 'Cài đặt', icon: 'gear', page: settingsPage },
+};
 
 /**
- * The launcher, console style: the picture of the game in focus fills the screen, a menu runs along the top, the games
- * are a row of big tiles and the key prompts are at the bottom. Friends, settings, the profile and "join a room" open as
+ * The launcher: the 3D scene fills the screen, the games are a row along the bottom, and the one in focus has a card with
+ * everything about it and the button to start. Friends, settings, the profile with the history, and "join a room" open as
  * panels. Resolves once the player starts or joins something, and removes itself.
  */
 export function showLauncher(root: HTMLElement, opts: LauncherOptions): Promise<LaunchChoice> {
   return new Promise((resolve) => {
     const wrap = h('div', { cls: 'screen launcher' });
-    const backdrop = new Backdrop();
     const bar = h('header', { cls: 'topbar' });
     const content = h('main', { cls: 'content' });
     const sheet = h('div', { cls: 'sheet' });
     sheet.style.display = 'none';
-    wrap.append(backdrop.el, bar, content, sheet, hintBar([['← →', 'Chọn game'], ['Enter', 'Chơi'], ['W A S D', 'Đi bộ']]));
-    let route: Route = { page: 'deck' };
+    wrap.append(bar, content, sheet);
+    let route: Route = { page: 'home' };
 
     const ctx: LauncherCtx = {
       store: opts.store,
+      history: opts.history,
       now: opts.now ?? (() => Date.now()),
       rooms: opts.rooms,
       toast: opts.toast,
-      backdrop: (g) => {
-        backdrop.show(g);
-        opts.onFocus?.(g);
-      },
+      focus: (g) => opts.onFocus?.(g),
       choose: (c) => {
         if (opts.store.profile.name === '') {
           opts.toast('Hãy đặt tên của bạn trước.');
@@ -61,48 +68,51 @@ export function showLauncher(root: HTMLElement, opts: LauncherOptions): Promise<
     function go(r: Route): void {
       route = r;
       drawBar();
-      if (r.page === 'deck') {
+      if (r.page === 'home') {
         sheet.style.display = 'none';
-        focusDeck(content);
+        focusHome(content);
         return;
       }
+      const s = SHEETS[r.page];
+      const title = r.page === 'profile' && opts.store.profile.name === '' ? 'Bạn tên gì?' : s.title;
       clear(sheet);
-      const body = r.page === 'friends' ? friendsPage(ctx) : r.page === 'settings' ? settingsPage(ctx) : r.page === 'join' ? joinPage(ctx) : profilePage(ctx);
-      sheet.append(h('div', { cls: 'sheet__panel', data: { sheet: r.page } }, h('button', { cls: 'btn btn--small btn--ghost sheet__close', text: '✕ Đóng', title: SHEET_TITLE[r.page], onclick: () => go({ page: 'deck' }) }), body));
+      sheet.append(
+        h('div', { cls: `sheet__panel sheet__panel--${r.page}`, data: { sheet: r.page } },
+          h('div', { cls: 'sheet__head' }, h('h1', { cls: 'big', text: title }), h('button', { cls: 'btn btn--icon sheet__close', title: 'Đóng (Esc)', onclick: () => go({ page: 'home' }) }, icon('close', 'Đóng'))),
+          s.page(ctx)),
+      );
       sheet.style.display = '';
-      (sheet.querySelector('input, .seg--on, .swatch--on, button:not(.sheet__close)') as HTMLElement | null)?.focus();
+      sheet.querySelector<HTMLElement>('input, .seg--on, button:not(.sheet__close)')?.focus();
     }
     sheet.addEventListener('click', (e) => {
-      if (e.target === sheet) go({ page: 'deck' });
+      if (e.target === sheet) go({ page: 'home' });
     });
+
     function drawBar(): void {
       const p = opts.store.profile;
-      const icon = (id: SheetId, glyph: string, tip: string) => h('button', { cls: `iconbtn${route.page === id ? ' iconbtn--on' : ''}`, text: glyph, title: tip, onclick: () => go({ page: id }) });
+      const button = (id: SheetId, label: string) =>
+        h('button', { cls: `btn topbar__btn${route.page === id ? ' btn--on' : ''}`, title: SHEETS[id].title, onclick: () => go({ page: id }) }, icon(SHEETS[id].icon), label);
       clear(bar);
       bar.append(
-        h('div', { cls: 'topbar__logo' }, h('span', { text: 'Sàn' }), h('span', { cls: 'menu__logo2', text: 'chơi' })),
-        h('div', { cls: 'topbar__grow' }),
-        icon('join', '⌨', 'Nhập mã phòng'),
-        icon('friends', '👥', 'Bạn bè'),
-        icon('settings', '⚙', 'Cài đặt'),
-        h('button', { cls: `me${route.page === 'profile' ? ' me--on' : ''}`, title: 'Hồ sơ', onclick: () => go({ page: 'profile' }) }, avatar(p.name || '?', p.color, 36), h('b', { cls: 'me__name', text: p.name || 'Đặt tên' })),
+        h('div', { cls: 'topbar__logo big', text: 'Sàn chơi' }),
+        h('div', { cls: 'grow' }),
+        button('join', 'Nhập mã'),
+        button('friends', 'Bạn bè'),
+        button('settings', 'Cài đặt'),
+        h('button', { cls: `btn topbar__me${route.page === 'profile' ? ' btn--on' : ''}`, title: SHEETS.profile.title, onclick: () => go({ page: 'profile' }) }, face(p.color), h('b', { cls: 'topbar__name', text: p.name || 'Đặt tên' })),
       );
     }
 
     root.append(wrap);
     drawBar();
     if (opts.inviteCode) {
-      content.append(h('div', { cls: 'invite' }, h('span', { text: `Bạn được mời vào phòng ${opts.inviteCode}` }), h('button', { cls: 'btn btn--go btn--small', text: 'Vào ngay', onclick: () => ctx.choose({ kind: 'join', code: opts.inviteCode }) })));
+      content.append(
+        h('div', { cls: 'invite card row' }, icon('link'), h('span', {}, 'Bạn được mời vào phòng ', h('b', { text: opts.inviteCode })),
+          h('button', { cls: 'btn btn--go', text: 'Vào ngay', onclick: () => ctx.choose({ kind: 'join', code: opts.inviteCode }) })),
+      );
     }
-    content.append(deckPage(ctx));
+    content.append(homePage(ctx), hintBar([['← →', 'Chọn game'], ['Enter', 'Chơi'], ['W A S D', 'Đi bộ']]));
     if (opts.store.profile.name === '') go({ page: 'profile' });
-    else focusDeck(content);
+    else focusHome(content);
   });
-}
-
-/** The focus goes to the chosen game, or to the play button when the 3D scene stands in for the row of tiles. */
-function focusDeck(content: HTMLElement): void {
-  const tile = content.querySelector<HTMLElement>('.tile3--on');
-  tile?.focus();
-  if (document.activeElement !== tile) content.querySelector<HTMLElement>('.bp__play')?.focus();
 }

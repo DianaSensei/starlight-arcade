@@ -60,7 +60,8 @@ export class PreviewRecorder {
     const w = this.source.width;
     const h = Math.round((w * 9) / 16);
     this.ctx.drawImage(this.source, 0, Math.max(0, Math.round((this.source.height - h) / 2)), w, Math.min(h, this.source.height), 0, 0, 640, 360);
-    if (performance.now() - this.startedAt > this.seconds * 1000) {
+    // A round that is over early ends the clip: the podium does not belong in it.
+    if (!playing || performance.now() - this.startedAt > this.seconds * 1000) {
       this.done = true;
       this.rec.stop();
     }

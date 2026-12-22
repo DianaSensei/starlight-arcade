@@ -17,6 +17,8 @@ export function createLoopback(opts: { name: string; rttMs: number; bots: number
   return {
     client: human.client,
     harness: h,
+    /** What the computer players are called. */
+    botNames: new Set(Array.from({ length: opts.bots }, (_, k) => `Bot ${k + 1}`)) as ReadonlySet<string>,
     /** Moves the whole party forward by one frame of real time. */
     step(frameSec: number, readKeys: () => Input): void {
       read = readKeys;

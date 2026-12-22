@@ -1,12 +1,16 @@
 import { createEngine } from '@starlight/render-babylon/engine';
-import './ui/styles.css';
-import './ui/theme.css';
-import './ui/bigpicture.css';
+import '@fontsource-variable/baloo-2';
+import './ui/css/base.css';
+import './ui/css/hud.css';
+import './ui/css/launcher.css';
+import './ui/css/party.css';
 import { UiRoot } from './ui/root';
 import { installNav } from './ui/nav';
 import { showLauncher } from './ui/launcher/shell';
 import type { LaunchChoice, PublicRoom } from './ui/launcher/ctx';
 import { LauncherStore, QUALITY_PIXEL_CAP } from './store';
+import { History, RoundKeeper } from './history';
+import { createPartyScene } from './partyScene';
 import { generateRoomCode, normalizeRoomCode, PartyClient } from '@starlight/party-net';
 import { LocalGame } from './game';
 import { Keyboard } from './input';
@@ -17,6 +21,7 @@ import { gameFromQuery, GAMES, gameInfo } from './games';
 import { defaultServerBase, parseRooms, roomsUrl, roomUrl } from './menu';
 import { SocketLink } from './socket';
 import { createView } from './view';
+import { takePortraits } from './portraits';
 import { PreviewRecorder, wanderInput } from './record';
 import { Sfx } from './sfx';
 import { createStage, type Stage } from './stage3d';
@@ -63,14 +68,16 @@ async function main(): Promise<void> {
   const wantGame = gameFromQuery(query.get('game'));
   /** Back to the first screen: the simplest correct way to drop a room and its socket. */
   const leave = () => {
-    history.replaceState(null, '', location.pathname);
+    window.history.replaceState(null, '', location.pathname);
     location.reload();
   };
 
   const store = new LauncherStore(safeStorage());
+  const history = new History(safeStorage());
   if (store.profile.name === '' && typedName) store.setProfile({ name: typedName });
   engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, QUALITY_PIXEL_CAP[store.settings.quality]));
   const ui = new UiRoot(uiEl);
+  void takePortraits(engine).catch((e: unknown) => console.warn('[party] no portraits', e));
   // The look of the home screen: ?look= wins over the saved choice. Sound follows the setting.
   const wantLook = query.get('look');
   const look: Look = LOOKS.includes(wantLook as Look) ? (wantLook as Look) : store.settings.look;
@@ -101,8 +108,8 @@ async function main(): Promise<void> {
     if (look === 'stage' || look === 'plaza') {
       if (look === 'plaza') {
         const plaza = createPlaza(engine, { color: store.profile.color, name: store.profile.name, others: store.recent.map((r) => r.name) });
-        plaza.onNear = (g) => [...uiEl.querySelectorAll<HTMLElement>('.tile3')].find((t) => t.title === gameInfo(g).name)?.dispatchEvent(new Event('pick'));
-        plaza.onEnter = () => uiEl.querySelector<HTMLElement>('.bp__play')?.click();
+        plaza.onNear = (g) => [...uiEl.querySelectorAll<HTMLElement>('.gtile')].find((t) => t.title === gameInfo(g).name)?.dispatchEvent(new Event('pick'));
+        plaza.onEnter = () => uiEl.querySelector<HTMLElement>('.home__play')?.click();
         stage = plaza;
         // Open rooms show as orbs over their portal; refreshed while the launcher is up.
         const poll = async () => {
@@ -126,6 +133,7 @@ async function main(): Promise<void> {
     choice = await showLauncher(uiEl, {
       onFocus: (g) => stage?.select(g),
       store,
+      history,
       inviteCode: normalizeRoomCode(query.get('room') ?? '') ?? '',
       rooms: () => fetchRooms(roomsUrl(server)),
       toast: (t) => ui.toasts.show(t),
@@ -154,7 +162,7 @@ async function main(): Promise<void> {
       isPublic = choice.isPublic;
       startGame = choice.game;
     }
-    history.replaceState(null, '', `?room=${roomCode}`);
+    window.history.replaceState(null, '', `?room=${roomCode}`);
   }
   if (choice?.kind === 'solo') startGame = choice.game;
   const inviteLink = roomCode ? `${location.origin}${location.pathname}?room=${roomCode}` : null;
@@ -174,7 +182,7 @@ async function main(): Promise<void> {
     // ?sim=200: the same netcode against a room and computer players inside this page, with 200 ms ping.
     const lb = createLoopback({ name, rttMs: Math.max(0, Number(sim) || 100), bots: Number(query.get('bots') ?? 3), seed: freshSeed() });
     if (startGame !== 'collapse') lb.client.pickGame(startGame);
-    game = new OnlineGame(lb.client, (f, read) => lb.step(f, read), { roomCode: null, inviteLink: null, onLeave: leave });
+    game = new OnlineGame(lb.client, (f, read) => lb.step(f, read), { roomCode: null, inviteLink: null, botNames: () => lb.botNames, onLeave: leave });
     document.addEventListener('visibilitychange', () => lb.client.setAway(document.hidden));
   } else if (choice?.kind === 'solo') {
     // From the launcher: a hub of its own, then rounds against 3 computer players.
@@ -192,14 +200,14 @@ async function main(): Promise<void> {
   const met = new Set<string>();
   setInterval(() => {
     if (game.screen !== 'hub') return;
-    const fresh = game.hub().players.filter((p) => !p.mine && !p.bot && !met.has(p.name)).map((p) => p.name);
-    for (const n of fresh) met.add(n);
+    const fresh = game.hub().players.filter((p) => !p.mine && !p.bot && !met.has(p.name)).map((p) => ({ name: p.name, color: p.colorIndex }));
+    for (const p of fresh) met.add(p.name);
     if (fresh.length) store.meet(fresh, Date.now());
   }, 2000);
   const keys = new Keyboard();
   keys.onRestart = () => {
-    if (game.screen === 'hub') game.ready();
-    else if (game.screen === 'results') game.again();
+    if (ui.screen === 'hub') game.ready();
+    else if (ui.screen === 'results') game.again();
   };
   keys.onDigit = (i) => {
     if (game.screen === 'hub' && game.hub().canPick && GAMES[i]) game.pick(GAMES[i].id);
@@ -208,7 +216,12 @@ async function main(): Promise<void> {
   keys.attach(window);
   canvas.focus();
 
-  const view = createView(engine);
+  const view = createView(engine, store.settings.quality);
+  ui.project = view.project;
+  const party = createPartyScene(engine, store.settings.quality);
+  ui.party = party;
+  // Test rooms (?sim, ?bots, ?record) are not part of anybody's history.
+  const keeper = explicit && !onlineUrl ? null : new RoundKeeper(history, onlineUrl ? 'friends' : 'bots', () => Date.now());
   view.onGameEvent = (e, mine) => {
     if (e.t === 'shove') sfx.shove(mine);
     else if (e.t === 'dash') sfx.dash(mine);
@@ -245,35 +258,52 @@ async function main(): Promise<void> {
     if (mine > painted) sfx.paint(mine);
     painted = mine;
   };
+  /** Which podium is up: one more for every round. */
+  let podium = 0;
+  let onPodium = false;
+  const drawParty = (screen: 'hub' | 'results', frameSec: number) => {
+    if (screen === 'results') party.podium(String(podium), game.results().rows, frameSec);
+    else {
+      const hub = game.hub();
+      const seats = hub.players.filter((p) => !p.spectator).map((p) => ({ id: p.id, color: Math.max(0, p.colorIndex), ready: p.ready, away: p.away, mine: p.mine }));
+      party.room(seats, hub.inviteLink !== null && seats.length < hub.maxPlayers, frameSec);
+    }
+    if ((screen === 'results') === onPodium) return;
+    onPodium = !onPodium;
+    if (onPodium) sfx.results(game.results().won);
+    else podium++;
+  };
+  const timed = (step: 'update' | 'view' | 'hud' | 'render', run: () => void) => {
+    if (!prof) return run();
+    const t = performance.now();
+    run();
+    prof[step].push(performance.now() - t);
+  };
   let last = performance.now();
   engine.runRenderLoop(() => {
     const now = performance.now();
     const frameSec = (now - last) / 1000;
     last = now;
+    prof?.gap.push(frameSec * 1000);
     tickBomb(frameSec);
     plopPaint();
-    if (!prof) {
-      game.update(frameSec, read);
-      view.render(game, frameSec);
-      ui.update(engine.getFps());
-      view.scene.render();
-      recorder?.frame(game.screen === 'playing');
-      return;
+    timed('update', () => game.update(frameSec, read));
+    // The arena while a round is on (and for a moment after it), else the room or the podium.
+    const screen = game.screen === 'countdown' || game.screen === 'playing' ? game.screen : (ui.screen ?? game.screen);
+    if (screen === 'hub' || screen === 'results') {
+      game.takeEvents();
+      timed('render', () => drawParty(screen, frameSec));
+    } else {
+      if (onPodium) {
+        onPodium = false;
+        podium++;
+      }
+      timed('view', () => view.render(game, frameSec));
+      timed('render', () => view.scene.render());
     }
-    const t0 = performance.now();
-    game.update(frameSec, read);
-    const t1 = performance.now();
-    view.render(game, frameSec);
-    const t2 = performance.now();
-    ui.update(engine.getFps());
-    const t3 = performance.now();
-    view.scene.render();
-    const t4 = performance.now();
-    prof.gap.push(frameSec * 1000);
-    prof.update.push(t1 - t0);
-    prof.view.push(t2 - t1);
-    prof.hud.push(t3 - t2);
-    prof.render.push(t4 - t3);
+    if (keeper?.watch(game)) ui.resultNote = keeper.note;
+    timed('hud', () => ui.update(engine.getFps()));
+    recorder?.frame(game.screen === 'playing');
   });
   window.addEventListener('resize', () => engine.resize());
 }

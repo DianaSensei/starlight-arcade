@@ -56,6 +56,10 @@ const BUCKET_REFILL_PER_TICK = 3;
 const STRIKE_LIMIT = 60;
 /** Most connections that may be watching or playing. */
 const MAX_CONNECTIONS = 16;
+/** Records and pings go out at most this often, ticks. */
+const PEOPLE_EVERY_TICKS = TICK_HZ;
+/** A ping is news once it moved this much, ms. */
+const PING_NEWS_MS = 8;
 
 interface Player {
   id: string;
@@ -80,6 +84,11 @@ interface Player {
   ack: number;
   lastInput: Input;
   seen: number;
+  /** Their record in this room, and the round trip they reported last (ms, 0 unknown). */
+  wins: number;
+  rounds: number;
+  streak: number;
+  ping: number;
 }
 
 interface Conn {
@@ -127,6 +136,9 @@ export class PartyRoom {
   isPublic = false;
   private placements: Placement[] = [];
   private pending: RoundEvent[] = [];
+  /** The records changed since they were last sent, and when that was. */
+  private peopleNew = false;
+  private peopleAt = -Infinity;
   /** Positions after each recent tick, for lag compensation: tick -> body id -> position. */
   private history = new Map<number, Map<string, { x: number; z: number }>>();
   private readonly lagComp: boolean;
@@ -191,8 +203,15 @@ export class PartyRoom {
 
   private handle(c: Conn, m: ClientMessage): void {
     if (m.t === 'hello') return this.onHello(c, m);
-    if (m.t === 'ping') return this.sendTo(c.id, { t: 'pong', c: m.c, tick: this.tickNo });
     const p = c.playerId ? this.players.get(c.playerId) : undefined;
+    if (m.t === 'ping') {
+      this.sendTo(c.id, { t: 'pong', c: m.c, tick: this.tickNo });
+      if (p && m.rtt !== undefined && Math.abs(m.rtt - p.ping) >= PING_NEWS_MS) {
+        p.ping = m.rtt;
+        this.peopleNew = true;
+      }
+      return;
+    }
     if (!p || p.connId !== c.id) return;
     if (m.t === 'ready') {
       if (p.spectator || (this.phase !== 'lobby' && this.phase !== 'countdown')) return;
@@ -261,6 +280,10 @@ export class PartyRoom {
         ack: -1,
         lastInput: { ...NO_INPUT },
         seen: 0,
+        wins: 0,
+        rounds: 0,
+        streak: 0,
+        ping: 0,
       };
       this.players.set(p.id, p);
       if (this.players.size === 1) this.isPublic = m.pub === true;
@@ -268,6 +291,8 @@ export class PartyRoom {
     c.playerId = p.id;
     this.sendTo(c.id, { t: 'welcome', v: PROTOCOL_VERSION, id: p.id, tickHz: TICK_HZ, tick: this.tickNo, resume: p.token, resumed });
     this.sendSnapshot(c.id);
+    this.sendTo(c.id, this.people());
+    this.peopleNew = true;
   }
 
   private reject(connId: string, code: ErrorCode, msg: string): void {
@@ -301,6 +326,7 @@ export class PartyRoom {
     else if (--this.left <= 0) this.endResults();
 
     if (this.tickNo % SNAPSHOT_EVERY_TICKS === 0) this.broadcastSnapshot();
+    if (this.peopleNew && this.tickNo - this.peopleAt >= PEOPLE_EVERY_TICKS) this.broadcastPeople();
   }
 
   /** A player is out of the room for good (away too long). */
@@ -406,6 +432,7 @@ export class PartyRoom {
     if (round.phase === 'over') {
       this.placements = round.placements;
       this.scoreCup(round.placements);
+      this.scorePeople(round.placements);
       this.phase = 'results';
       this.left = this.resultsTicks;
     }
@@ -428,6 +455,22 @@ export class PartyRoom {
     if (this.cupTotal === 0) return;
     for (const pl of places) this.cupPts.set(pl.id, (this.cupPts.get(pl.id) ?? 0) + places.length - pl.place + 1);
     this.cupDone++;
+  }
+
+  /** Counts the round in everybody's record. A round alone has no winner, and neither has a draw. */
+  private scorePeople(places: readonly Placement[]): void {
+    if (places.length < 2) return;
+    const decided = places.some((pl) => pl.place > 1);
+    for (const pl of places) {
+      const p = this.players.get(pl.id);
+      if (!p) continue;
+      p.rounds++;
+      if (decided && pl.place === 1) {
+        p.wins++;
+        p.streak++;
+      } else p.streak = 0;
+    }
+    this.peopleNew = true;
   }
 
   private endResults(): void {
@@ -531,6 +574,17 @@ export class PartyRoom {
       this.stats.snapshotsSent++;
     }
     this.pending = [];
+  }
+
+  private people(): ServerMessage {
+    return { t: 'people', list: [...this.players.values()].filter((p) => !p.gone).map((p) => [p.id, p.wins, p.rounds, p.streak, p.ping]) };
+  }
+
+  private broadcastPeople(): void {
+    this.peopleNew = false;
+    this.peopleAt = this.tickNo;
+    const m = this.people();
+    for (const c of this.conns.values()) if (c.playerId) this.sendTo(c.id, m);
   }
 
   private sendTo(connId: string, m: ServerMessage): void {
