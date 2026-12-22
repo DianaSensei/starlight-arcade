@@ -1,0 +1,27 @@
+{
+  "name": "starlight-arcade",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Starlight Arcade: small online mini-games for friends (Babylon.js web client and WebSocket server).",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/server/tsconfig.json",
+    "test": "vitest run",
+    "party": "vite --config apps/web/vite.config.ts --port 5199 --strictPort",
+    "server": "esbuild apps/server/src/partyHost.ts --bundle --platform=node --format=esm --external:ws --tsconfig=apps/server/tsconfig.json --outfile=dist/partyHost.mjs --log-level=error && node dist/partyHost.mjs",
+    "build": "vite build --config apps/web/vite.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^6.0.0",
+    "vitest": "^3.2.4"
+  }
+}
